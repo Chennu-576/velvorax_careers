@@ -21,6 +21,7 @@ import {
   Building
 } from "lucide-react";
 import { API_BASE_URL, formatISTDate, getAuthToken, getAuthUser, clearAuth } from "@/lib/api";
+import { loadRazorpayCheckout, openRazorpayCheckout, RazorpayOrder } from "@/lib/razorpay";
 
 export default function CandidateDashboardPage() {
   const router = useRouter();
@@ -29,7 +30,11 @@ export default function CandidateDashboardPage() {
   const [applications, setApplications] = useState<any[]>([]);
   const [savedJobs, setSavedJobs] = useState<any[]>([]);
   const [resumes, setResumes] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<"overview" | "profile" | "resumes" | "applications" | "saved">("overview");
+  const [creditSummary, setCreditSummary] = useState<any>(null);
+  const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [purchasingCredits, setPurchasingCredits] = useState(false);
+  const [activeTab, setActiveTab] = useState<"overview" | "profile" | "resumes" | "applications" | "saved" | "payments">("overview");
 
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -73,11 +78,13 @@ export default function CandidateDashboardPage() {
   const loadAllData = async (token: string) => {
     setLoading(true);
     try {
-      const [profRes, appsRes, savedRes, resumesRes] = await Promise.all([
+      const [profRes, appsRes, savedRes, resumesRes, creditsRes, paymentsRes] = await Promise.all([
         fetch(`${API_BASE_URL}/candidates/me`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_BASE_URL}/applications/my`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_BASE_URL}/candidates/me/saved-jobs`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_BASE_URL}/candidates/me/resumes`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/payments/candidate/credits`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/payments/candidate/history`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
 
       if (profRes.ok) {
@@ -95,10 +102,77 @@ export default function CandidateDashboardPage() {
       if (appsRes.ok) setApplications(await appsRes.json());
       if (savedRes.ok) setSavedJobs(await savedRes.json());
       if (resumesRes.ok) setResumes(await resumesRes.json());
+      if (creditsRes.ok) setCreditSummary(await creditsRes.json());
+      if (paymentsRes.ok) setPaymentHistory(await paymentsRes.json());
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handlePurchaseCreditPack = async () => {
+    const token = getAuthToken();
+    if (!token) {
+      router.push("/login?redirect=/candidate/dashboard");
+      return;
+    }
+
+    setPurchasingCredits(true);
+    setPaymentError(null);
+    try {
+      if (!(await loadRazorpayCheckout())) {
+        throw new Error("Payment checkout could not be loaded. Please try again.");
+      }
+      const orderResponse = await fetch(`${API_BASE_URL}/payments/candidate/orders`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const orderData = await orderResponse.json();
+      if (!orderResponse.ok) throw new Error(orderData.detail || "Could not create payment order.");
+      const order = orderData as RazorpayOrder;
+
+      openRazorpayCheckout({
+        key: order.key_id,
+        amount: order.amount,
+        currency: order.currency,
+        name: "VELVORAX Careers",
+        image: `${window.location.origin}/images/logos/logo_velvorax.jpeg`,
+        description: "3 job application credits",
+        order_id: order.order_id,
+        prefill: { name: user?.full_name, email: user?.email },
+        theme: { color: "#FACC15" },
+        handler: async (payment) => {
+          try {
+            const verifyResponse = await fetch(`${API_BASE_URL}/payments/candidate/verify`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify(payment),
+            });
+            const verifyData = await verifyResponse.json();
+            if (!verifyResponse.ok) throw new Error(verifyData.detail || "Payment verification failed.");
+            const [creditsResponse, historyResponse] = await Promise.all([
+              fetch(`${API_BASE_URL}/payments/candidate/credits`, { headers: { Authorization: `Bearer ${token}` } }),
+              fetch(`${API_BASE_URL}/payments/candidate/history`, { headers: { Authorization: `Bearer ${token}` } }),
+            ]);
+            if (creditsResponse.ok) setCreditSummary(await creditsResponse.json());
+            if (historyResponse.ok) setPaymentHistory(await historyResponse.json());
+            setPaymentError("Payment confirmed. Three application credits were added.");
+          } catch (error) {
+            setPaymentError(error instanceof Error ? error.message : "Payment verification is pending.");
+          } finally {
+            setPurchasingCredits(false);
+          }
+        },
+        onPaymentFailed: () => {
+          setPaymentError("Payment failed. No credits were added; you can retry.");
+          setPurchasingCredits(false);
+        },
+        modal: { ondismiss: () => setPurchasingCredits(false) },
+      });
+    } catch (error) {
+      setPaymentError(error instanceof Error ? error.message : "Could not start payment.");
+      setPurchasingCredits(false);
     }
   };
 
@@ -110,9 +184,9 @@ export default function CandidateDashboardPage() {
     setUploadError(null);
     setUploadSuccess(null);
 
-    // Frontend pre-check: 2MB limit (Section 21)
-    if (file.size > 2 * 1024 * 1024) {
-      setUploadError("File exceeds 2 MB limit. Please upload a smaller file.");
+    // Frontend pre-check: 1 MB limit (preferred 300-400 KB)
+    if (file.size > 1024 * 1024) {
+      setUploadError("File exceeds 1 MB maximum limit (preferred 300–400 KB). Please optimize and upload a smaller file.");
       setUploading(false);
       return;
     }
@@ -243,7 +317,7 @@ export default function CandidateDashboardPage() {
   const interviewsScheduled = applications.filter((a) => a.status === "INTERVIEW_SCHEDULED").length;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="dashboard-dark max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Top Banner */}
       <div className="bg-white rounded-3xl border border-brand-border p-6 sm:p-8 shadow-xs mb-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
@@ -279,6 +353,7 @@ export default function CandidateDashboardPage() {
           { key: "overview", label: "Dashboard Overview" },
           { key: "applications", label: `My Applications (${totalApps})` },
           { key: "resumes", label: `Resume Vault (${resumes.length})` },
+          { key: "payments", label: "Credits & Payments" },
           { key: "profile", label: "Profile & Preferences" },
           { key: "saved", label: `Saved Jobs (${savedJobs.length})` },
         ].map((tab) => (
@@ -320,6 +395,16 @@ export default function CandidateDashboardPage() {
               <span className="text-xs text-brand-textSecondary font-semibold">Interviews Invited</span>
               <span className="text-3xl font-black text-brand-success block mt-1">{interviewsScheduled}</span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("payments")}
+              className="text-left bg-white p-5 rounded-2xl border border-brand-border shadow-xs hover:border-brand-corpBlue transition-colors"
+            >
+              <span className="text-xs text-brand-textSecondary font-semibold">Application Credits</span>
+              <span className="text-3xl font-black text-brand-corpBlue block mt-1">{creditSummary?.available_credits ?? 0}</span>
+              <span className="text-[11px] text-brand-textSecondary">Buy ₹10 · get 3 credits</span>
+            </button>
           </div>
 
           {/* Recent Applications Feed */}
@@ -337,10 +422,10 @@ export default function CandidateDashboardPage() {
             {applications.length > 0 ? (
               <div className="divide-y divide-brand-border">
                 {applications.slice(0, 5).map((app) => (
-                  <div key={app.id} className="py-3.5 flex items-center justify-between">
-                    <div>
+                  <div key={app.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
                       <h4 className="font-bold text-xs text-brand-deepNavy">{app.job?.title}</h4>
-                      <span className="text-[11px] text-brand-textSecondary">
+                      <span className="text-[11px] text-brand-textSecondary break-words">
                         {app.job?.company?.name} • Applied on{" "}
                         {formatISTDate(app.applied_at)}
                       </span>
@@ -357,6 +442,67 @@ export default function CandidateDashboardPage() {
               </p>
             )}
           </div>
+        </div>
+      )}
+
+      {/* CREDITS & PAYMENTS TAB */}
+      {activeTab === "payments" && (
+        <div className="space-y-6">
+          <section className="bg-white rounded-3xl border border-brand-border p-5 sm:p-7 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-base text-brand-deepNavy">Application Credits</h3>
+                <p className="mt-1 text-xs text-brand-textSecondary">Each successfully submitted application uses one credit. Unused credits carry over.</p>
+              </div>
+              <button
+                type="button"
+                onClick={handlePurchaseCreditPack}
+                disabled={purchasingCredits}
+                className="w-full sm:w-auto rounded-xl bg-brand-deepNavy px-5 py-3 text-xs font-extrabold text-brand-yellow disabled:opacity-60"
+              >
+                {purchasingCredits ? "Opening secure checkout…" : "Purchase ₹10 / 3 credits"}
+              </button>
+            </div>
+            {paymentError && <p className="mt-4 rounded-xl border border-brand-border bg-brand-softBg p-3 text-xs text-brand-deepNavy" role="status">{paymentError}</p>}
+            <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                ["Available", creditSummary?.available_credits ?? 0],
+                ["Purchased", creditSummary?.total_purchased ?? 0],
+                ["Used", creditSummary?.total_used ?? 0],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-2xl border border-brand-border bg-brand-softBg p-4">
+                  <span className="text-xs font-semibold text-brand-textSecondary">{label}</span>
+                  <span className="mt-1 block text-2xl font-black text-brand-deepNavy">{value}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="bg-white rounded-3xl border border-brand-border p-5 sm:p-7 shadow-xs">
+            <h3 className="font-bold text-base text-brand-deepNavy mb-4">Payment History</h3>
+            {paymentHistory.length ? (
+              <div className="space-y-3">
+                {paymentHistory.map((payment) => (
+                  <article key={payment.id} className="rounded-2xl border border-brand-border bg-brand-softBg p-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-brand-deepNavy">Application credit pack · {payment.credits} credits</p>
+                        <p className="mt-1 break-all text-[11px] text-brand-textSecondary">Order {payment.razorpay_order_id}</p>
+                        {payment.razorpay_payment_id && <p className="break-all text-[11px] text-brand-textSecondary">Payment {payment.razorpay_payment_id}</p>}
+                        <p className="mt-1 text-[11px] text-brand-textSecondary">{formatISTDate(payment.created_at, true)}</p>
+                      </div>
+                      <div className="flex items-center justify-between sm:justify-end gap-3">
+                        <strong className="text-sm text-brand-deepNavy">₹{(payment.amount_paise / 100).toLocaleString("en-IN")}</strong>
+                        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${payment.status === "CAPTURED" ? "bg-emerald-100 text-emerald-800" : payment.status === "FAILED" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}>{payment.status}</span>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="py-6 text-center text-xs text-brand-textSecondary">No payments yet.</p>
+            )}
+          </section>
         </div>
       )}
 
@@ -440,7 +586,7 @@ export default function CandidateDashboardPage() {
                 <span>Private Resume Vault</span>
               </h3>
               <p className="text-xs text-brand-textSecondary mt-0.5">
-                Strict 2 MB ceiling, verified magic-byte headers, encrypted object storage.
+                Strict 1 MB ceiling (preferred 300–400 KB), verified magic-byte headers, private storage.
               </p>
             </div>
 
@@ -512,7 +658,7 @@ export default function CandidateDashboardPage() {
           ) : (
             <div className="py-12 text-center text-xs text-brand-textSecondary">
               <UploadCloud className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <p>No resumes uploaded yet. Upload a PDF or DOCX file (up to 2MB).</p>
+              <p>No resumes uploaded yet. Upload a PDF or DOCX file (up to 1 MB, preferred 300–400 KB).</p>
             </div>
           )}
         </div>

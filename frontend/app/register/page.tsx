@@ -1,33 +1,60 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { User, Building, Mail, Lock, Phone, MapPin, AlertCircle, ArrowRight, CheckCircle2 } from "lucide-react";
+import { User, Building, AlertCircle, ArrowRight, Loader2, MapPin } from "lucide-react";
 import Logo from "@/components/layout/Logo";
 import { API_BASE_URL } from "@/lib/api";
 
+interface CountryItem { id: number; name: string; flag_emoji?: string | null; phone_code?: string; }
+interface StateItem { id: number; name: string; code?: string | null; }
+interface DistrictItem { id: number; name: string; }
+interface CityItem { id: number; name: string; }
+interface MandalItem { id: number; name: string; }
+interface PostalCodeItem { id: number; pin_code: string; locality_name?: string | null; }
+
+// Reusable dark select style
+const darkSelect = "w-full px-3.5 py-2.5 rounded-xl border border-white/10 bg-[#0A0A0A] text-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#FACC15]/60 text-xs font-medium disabled:opacity-50";
+const darkInput = "w-full px-3.5 py-2.5 rounded-xl border border-white/10 bg-[#0A0A0A] text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#FACC15]/60 text-xs font-medium";
+const darkLabel = "block font-bold text-[#F8FAFC] mb-1";
+
 export default function RegisterPage() {
   const router = useRouter();
-
-  // Exactly two selectable types per Section 6.2: Candidate or Recruiter/HR
   const [accountType, setAccountType] = useState<"Candidate" | "Recruiter/HR">("Candidate");
-
-  // Common & Candidate state
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [country, setCountry] = useState("India");
-  const [state, setState] = useState("Telangana");
-  const [city, setCity] = useState("Hyderabad");
 
-  // Recruiter specific state
+  const [countries, setCountries] = useState<CountryItem[]>([]);
+  const [selectedCountryId, setSelectedCountryId] = useState<number | "">("");
+  const [loadingCountries, setLoadingCountries] = useState(false);
+
+  const [states, setStates] = useState<StateItem[]>([]);
+  const [selectedStateId, setSelectedStateId] = useState<number | "">("");
+  const [loadingStates, setLoadingStates] = useState(false);
+
+  const [districts, setDistricts] = useState<DistrictItem[]>([]);
+  const [selectedDistrictId, setSelectedDistrictId] = useState<number | "">("");
+  const [loadingDistricts, setLoadingDistricts] = useState(false);
+
+  const [cities, setCities] = useState<CityItem[]>([]);
+  const [selectedCityId, setSelectedCityId] = useState<number | "">("");
+  const [loadingCities, setLoadingCities] = useState(false);
+
+  const [mandals, setMandals] = useState<MandalItem[]>([]);
+  const [selectedMandalId, setSelectedMandalId] = useState<number | "">("");
+  const [loadingMandals, setLoadingMandals] = useState(false);
+
+  const [postalCodes, setPostalCodes] = useState<PostalCodeItem[]>([]);
+  const [selectedPostalCodeId, setSelectedPostalCodeId] = useState<number | "">("");
+  const [pinCodeText, setPinCodeText] = useState("");
+  const [loadingPostalCodes, setLoadingPostalCodes] = useState(false);
+
   const [companyName, setCompanyName] = useState("");
   const [companyWebsite, setCompanyWebsite] = useState("");
-  const [companyGstin, setCompanyGstin] = useState("");
-  const [companyCin, setCompanyCin] = useState("");
   const [companyLocation, setCompanyLocation] = useState("Hyderabad, India");
   const [designation, setDesignation] = useState("Talent Acquisition Specialist");
 
@@ -35,72 +62,121 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setLoadingCountries(true);
+    fetch(`${API_BASE_URL}/locations/countries`)
+      .then((r) => r.ok ? r.json() : [])
+      .then((data: CountryItem[]) => {
+        setCountries(data);
+        const india = data.find((c) => c.name.toLowerCase() === "india");
+        if (india) setSelectedCountryId(india.id);
+      })
+      .catch(console.error)
+      .finally(() => setLoadingCountries(false));
+  }, []);
+
+  useEffect(() => {
+    setStates([]); setSelectedStateId(""); setDistricts([]); setSelectedDistrictId("");
+    setCities([]); setSelectedCityId(""); setMandals([]); setSelectedMandalId("");
+    setPostalCodes([]); setSelectedPostalCodeId(""); setPinCodeText("");
+    if (!selectedCountryId) return;
+    setLoadingStates(true);
+    fetch(`${API_BASE_URL}/locations/states/${selectedCountryId}`)
+      .then((r) => r.ok ? r.json() : [])
+      .then((data: StateItem[]) => setStates(data))
+      .catch(console.error)
+      .finally(() => setLoadingStates(false));
+  }, [selectedCountryId]);
+
+  useEffect(() => {
+    setDistricts([]); setSelectedDistrictId(""); setCities([]); setSelectedCityId("");
+    setMandals([]); setSelectedMandalId(""); setPostalCodes([]); setSelectedPostalCodeId(""); setPinCodeText("");
+    if (!selectedStateId) return;
+    setLoadingDistricts(true); setLoadingCities(true);
+    Promise.all([
+      fetch(`${API_BASE_URL}/locations/districts/${selectedStateId}`),
+      fetch(`${API_BASE_URL}/locations/cities/${selectedStateId}`),
+    ]).then(async ([distRes, cityRes]) => {
+      if (distRes.ok) setDistricts(await distRes.json());
+      if (cityRes.ok) setCities(await cityRes.json());
+    }).catch(console.error).finally(() => { setLoadingDistricts(false); setLoadingCities(false); });
+  }, [selectedStateId]);
+
+  useEffect(() => {
+    setMandals([]); setSelectedMandalId(""); setPostalCodes([]); setSelectedPostalCodeId(""); setPinCodeText("");
+    if (!selectedDistrictId) return;
+    setLoadingMandals(true);
+    Promise.all([
+      fetch(`${API_BASE_URL}/locations/mandals/${selectedDistrictId}`),
+      selectedStateId
+        ? fetch(`${API_BASE_URL}/locations/cities/${selectedStateId}?district_id=${selectedDistrictId}`)
+        : Promise.resolve(null),
+    ]).then(async ([mandalRes, cityRes]) => {
+      if (mandalRes.ok) setMandals(await mandalRes.json());
+      if (cityRes && cityRes.ok) {
+        const cityData: CityItem[] = await cityRes.json();
+        if (cityData.length > 0) setCities(cityData);
+      }
+    }).catch(console.error).finally(() => setLoadingMandals(false));
+  }, [selectedDistrictId, selectedStateId]);
+
+  useEffect(() => {
+    if (!selectedCityId && !selectedDistrictId && !selectedMandalId) { setPostalCodes([]); return; }
+    setLoadingPostalCodes(true);
+    const params = new URLSearchParams();
+    if (selectedCityId) params.append("city_id", String(selectedCityId));
+    if (selectedDistrictId) params.append("district_id", String(selectedDistrictId));
+    if (selectedMandalId) params.append("mandal_id", String(selectedMandalId));
+    fetch(`${API_BASE_URL}/locations/postal-codes?${params.toString()}`)
+      .then((r) => r.ok ? r.json() : [])
+      .then((data: PostalCodeItem[]) => setPostalCodes(data))
+      .catch(console.error)
+      .finally(() => setLoadingPostalCodes(false));
+  }, [selectedCityId, selectedDistrictId, selectedMandalId]);
+
+  const selectedCountryName = countries.find((c) => c.id === selectedCountryId)?.name || "";
+  const selectedStateName = states.find((s) => s.id === selectedStateId)?.name || "";
+  const selectedCityName = cities.find((c) => c.id === selectedCityId)?.name || "";
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
-
-    if (!termsAccepted) {
-      setError("You must accept the terms and privacy conditions to proceed.");
-      return;
-    }
-
+    if (password !== confirmPassword) { setError("Passwords do not match."); return; }
+    if (!termsAccepted) { setError("You must accept the terms and privacy conditions to proceed."); return; }
     setLoading(true);
-
     try {
       if (accountType === "Candidate") {
+        const payload = {
+          full_name: fullName.trim(), email: email.trim(), phone: phone.trim() || undefined,
+          password, confirm_password: confirmPassword,
+          country_id: selectedCountryId ? Number(selectedCountryId) : undefined,
+          state_id: selectedStateId ? Number(selectedStateId) : undefined,
+          district_id: selectedDistrictId ? Number(selectedDistrictId) : undefined,
+          city_id: selectedCityId ? Number(selectedCityId) : undefined,
+          mandal_id: selectedMandalId ? Number(selectedMandalId) : undefined,
+          postal_code_id: selectedPostalCodeId ? Number(selectedPostalCodeId) : undefined,
+          country: selectedCountryName || undefined, state: selectedStateName || undefined,
+          city: selectedCityName || undefined, pin_code: pinCodeText.trim() || undefined,
+          terms_accepted: termsAccepted,
+        };
         const res = await fetch(`${API_BASE_URL}/auth/register/candidate`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            full_name: fullName.trim(),
-            email: email.trim(),
-            phone: phone.trim() || undefined,
-            password,
-            confirm_password: confirmPassword,
-            country,
-            state,
-            city,
-            terms_accepted: termsAccepted,
-          }),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
         });
-
         const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.detail || "Candidate registration failed.");
-        }
-
+        if (!res.ok) throw new Error(data.detail || "Candidate registration failed.");
         router.push(`/login?registered=1&email=${encodeURIComponent(data.email)}&verify=1&email_sent=${data.verification_email_sent ? "1" : "0"}`);
       } else {
-        // Recruiter Registration
         const res = await fetch(`${API_BASE_URL}/auth/register/recruiter`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            full_name: fullName.trim(),
-            work_email: email.trim(),
-            phone: phone.trim() || undefined,
-            company_name: companyName.trim(),
-            company_website: companyWebsite.trim() || undefined,
-            company_gstin: companyGstin.trim() || undefined,
-            company_cin: companyCin.trim() || undefined,
-            company_location: companyLocation.trim(),
-            designation: designation.trim(),
-            password,
-            confirm_password: confirmPassword,
-            terms_accepted: termsAccepted,
+            full_name: fullName.trim(), work_email: email.trim(), phone: phone.trim() || undefined,
+            company_name: companyName.trim(), company_website: companyWebsite.trim() || undefined,
+            company_location: companyLocation.trim(), designation: designation.trim(),
+            password, confirm_password: confirmPassword, terms_accepted: termsAccepted,
           }),
         });
-
         const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.detail || "Recruiter registration failed.");
-        }
-
+        if (!res.ok) throw new Error(data.detail || "Recruiter registration failed.");
         router.push(`/login?registered=1&email=${encodeURIComponent(data.email)}&verify=1&email_sent=${data.verification_email_sent ? "1" : "0"}`);
       }
     } catch (err: any) {
@@ -111,234 +187,177 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-xl bg-white rounded-3xl border border-brand-border p-8 shadow-md">
+    <div className="min-h-screen bg-[#030308] flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-xl bg-[#0D1016] rounded-3xl border border-white/10 p-8 shadow-2xl">
         {/* Header */}
         <div className="text-center mb-6">
-          <div className="flex justify-center mb-3">
-            <Logo />
-          </div>
-          <h1 className="text-2xl font-extrabold text-brand-deepNavy">
-            Create Your VELVORAX Account
-          </h1>
-          <p className="text-xs text-brand-textSecondary mt-1">
+          <div className="flex justify-center mb-3"><Logo /></div>
+          <h1 className="text-2xl font-extrabold text-[#F8FAFC]">Create Your VELVORAX Account</h1>
+          <p className="text-xs text-[#94A3B8] mt-1">
             Join thousands of professionals and hiring organizations on our unified platform.
           </p>
         </div>
 
-        {/* Unified Registration Type Selector (Section 6.2 requirement) */}
+        {/* Account Type Selector */}
         <div className="mb-6">
-          <label className="block text-xs font-bold uppercase tracking-wider text-brand-deepNavy mb-2">
-            Register As
-          </label>
-          <div className="grid grid-cols-2 gap-2 p-1.5 bg-brand-softBg rounded-2xl border border-brand-border">
-            <button
-              type="button"
-              onClick={() => {
-                setAccountType("Candidate");
-                setError(null);
-              }}
-              className={`py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
-                accountType === "Candidate"
-                  ? "bg-brand-deepNavy text-brand-yellow shadow-xs"
-                  : "text-brand-textSecondary hover:text-brand-deepNavy"
-              }`}
-            >
-              <User className="w-4 h-4" />
-              <span>Job Seeker / Candidate</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setAccountType("Recruiter/HR");
-                setError(null);
-              }}
-              className={`py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
-                accountType === "Recruiter/HR"
-                  ? "bg-brand-deepNavy text-brand-yellow shadow-xs"
-                  : "text-brand-textSecondary hover:text-brand-deepNavy"
-              }`}
-            >
-              <Building className="w-4 h-4" />
-              <span>Recruiter / HR Partner</span>
-            </button>
+          <label className="block text-xs font-bold uppercase tracking-wider text-[#94A3B8] mb-2">Register As</label>
+          <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#0A0A0A] rounded-2xl border border-white/10">
+            {(["Candidate", "Recruiter/HR"] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => { setAccountType(type); setError(null); }}
+                className={`py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
+                  accountType === type
+                    ? "bg-[#FACC15] text-[#030308] shadow-sm"
+                    : "text-[#94A3B8] hover:text-[#F8FAFC]"
+                }`}
+              >
+                {type === "Candidate" ? <User className="w-4 h-4" /> : <Building className="w-4 h-4" />}
+                <span>{type === "Candidate" ? "Job Seeker / Candidate" : "Recruiter / HR Partner"}</span>
+              </button>
+            ))}
           </div>
         </div>
 
         {error && (
-          <div className="mb-5 p-3.5 bg-red-50 border border-red-200 text-brand-error rounded-xl text-xs flex items-start gap-2">
+          <div className="mb-5 p-3.5 bg-red-950/60 border border-red-500/40 text-red-400 rounded-xl text-xs flex items-start gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
             <span className="leading-snug">{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {/* Full Name & Email */}
+          {/* Name & Email */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block font-bold text-brand-deepNavy mb-1">
-                Full Name
-              </label>
-              <input
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Rahul Sharma"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border focus:outline-brand-yellow text-xs font-medium"
-              />
+              <label className={darkLabel}>Full Name</label>
+              <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Rahul Sharma" className={darkInput} />
             </div>
-
             <div>
-              <label className="block font-bold text-brand-deepNavy mb-1">
-                {accountType === "Candidate" ? "Email Address" : "Work Email"}
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={accountType === "Candidate" ? "rahul@email.com" : "rahul@company.com"}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border focus:outline-brand-yellow text-xs font-medium"
-              />
+              <label className={darkLabel}>{accountType === "Candidate" ? "Email Address" : "Work Email"}</label>
+              <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={accountType === "Candidate" ? "rahul@email.com" : "rahul@company.com"} className={darkInput} />
             </div>
           </div>
 
           {/* Phone */}
           <div>
-            <label className="block font-bold text-brand-deepNavy mb-1">
-              Phone Number
-            </label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 9985201116"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border focus:outline-brand-yellow text-xs font-medium"
-            />
+            <label className={darkLabel}>Phone Number</label>
+            <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 9985201116" className={darkInput} />
           </div>
 
-          {/* Conditional Recruiter Company Fields */}
+          {/* Recruiter Company Fields */}
           {accountType === "Recruiter/HR" && (
-            <div className="space-y-3.5 p-4 bg-brand-softBg rounded-2xl border border-brand-border">
-              <span className="text-xs font-bold text-brand-corpBlue uppercase tracking-wider block">
-                Company & Business Information
-              </span>
-
+            <div className="space-y-3.5 p-4 bg-[#0A0A0A] rounded-2xl border border-white/10">
+              <span className="text-xs font-bold text-[#FACC15] uppercase tracking-wider block">Company &amp; Business Information</span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-brand-deepNavy mb-1">
-                    Company Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="e.g. VELVORAX Solutions"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border bg-white focus:outline-brand-yellow text-xs font-medium"
-                  />
+                  <label className={darkLabel}>Company Name</label>
+                  <input type="text" required value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="e.g. VELVORAX Solutions" className={darkInput} />
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-brand-deepNavy mb-1">GSTIN (optional)</label>
-                    <input
-                      type="text"
-                      maxLength={15}
-                      value={companyGstin}
-                      onChange={(e) => setCompanyGstin(e.target.value.toUpperCase())}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border bg-white text-xs font-medium"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-brand-deepNavy mb-1">CIN (optional)</label>
-                    <input
-                      type="text"
-                      maxLength={21}
-                      value={companyCin}
-                      onChange={(e) => setCompanyCin(e.target.value.toUpperCase())}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border bg-white text-xs font-medium"
-                    />
-                  </div>
-                </div>
-
                 <div>
-                  <label className="block font-bold text-brand-deepNavy mb-1">
-                    Company Website
-                  </label>
-                  <input
-                    type="url"
-                    value={companyWebsite}
-                    onChange={(e) => setCompanyWebsite(e.target.value)}
-                    placeholder="https://company.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border bg-white focus:outline-brand-yellow text-xs font-medium"
-                  />
+                  <label className={darkLabel}>Company Website</label>
+                  <input type="url" value={companyWebsite} onChange={(e) => setCompanyWebsite(e.target.value)} placeholder="https://company.com" className={darkInput} />
                 </div>
               </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-brand-deepNavy mb-1">
-                    Your Designation
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={designation}
-                    onChange={(e) => setDesignation(e.target.value)}
-                    placeholder="e.g. Lead Talent Acquisition"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border bg-white focus:outline-brand-yellow text-xs font-medium"
-                  />
+                  <label className={darkLabel}>Your Designation</label>
+                  <input type="text" required value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="e.g. Lead Talent Acquisition" className={darkInput} />
                 </div>
-
                 <div>
-                  <label className="block font-bold text-brand-deepNavy mb-1">
-                    Headquarters / Location
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={companyLocation}
-                    onChange={(e) => setCompanyLocation(e.target.value)}
-                    placeholder="Hyderabad, India"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border bg-white focus:outline-brand-yellow text-xs font-medium"
-                  />
+                  <label className={darkLabel}>Headquarters / Location</label>
+                  <input type="text" required value={companyLocation} onChange={(e) => setCompanyLocation(e.target.value)} placeholder="Hyderabad, India" className={darkInput} />
                 </div>
               </div>
             </div>
           )}
 
-          {/* Candidate Location Fields */}
+          {/* Candidate Dynamic Location Hierarchy */}
           {accountType === "Candidate" && (
-            <div className="grid grid-cols-3 gap-2.5">
-              <div>
-                <label className="block font-bold text-brand-deepNavy mb-1">Country</label>
-                <input
-                  type="text"
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-brand-border text-xs"
-                />
+            <div className="space-y-3.5 p-4 bg-[#0A0A0A] rounded-2xl border border-white/10">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#FACC15] uppercase tracking-wider">
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Geographic Location Hierarchy</span>
               </div>
-              <div>
-                <label className="block font-bold text-brand-deepNavy mb-1">State</label>
-                <input
-                  type="text"
-                  value={state}
-                  onChange={(e) => setState(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-brand-border text-xs"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Country */}
+                <div>
+                  <label className={darkLabel}>Country *</label>
+                  <div className="relative">
+                    <select value={selectedCountryId} onChange={(e) => setSelectedCountryId(e.target.value ? Number(e.target.value) : "")} disabled={loadingCountries} className={darkSelect}>
+                      <option value="">Select Country</option>
+                      {countries.map((c) => <option key={c.id} value={c.id}>{c.flag_emoji ? `${c.flag_emoji} ` : ""}{c.name}</option>)}
+                    </select>
+                    {loadingCountries && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                  </div>
+                </div>
+                {/* State */}
+                <div>
+                  <label className={darkLabel}>State / Province *</label>
+                  <div className="relative">
+                    <select value={selectedStateId} onChange={(e) => setSelectedStateId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedCountryId || loadingStates} className={darkSelect}>
+                      <option value="">{!selectedCountryId ? "Select Country first" : loadingStates ? "Loading States..." : "Select State"}</option>
+                      {states.map((s) => <option key={s.id} value={s.id}>{s.name}{s.code ? ` (${s.code})` : ""}</option>)}
+                    </select>
+                    {loadingStates && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="block font-bold text-brand-deepNavy mb-1">City</label>
-                <input
-                  type="text"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-brand-border text-xs"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* District */}
+                <div>
+                  <label className={darkLabel}>District <span className="text-[#94A3B8] font-normal">(Optional)</span></label>
+                  <div className="relative">
+                    <select value={selectedDistrictId} onChange={(e) => setSelectedDistrictId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedStateId || loadingDistricts} className={darkSelect}>
+                      <option value="">{!selectedStateId ? "Select State first" : loadingDistricts ? "Loading Districts..." : districts.length === 0 ? "No districts listed (optional)" : "Select District"}</option>
+                      {districts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select>
+                    {loadingDistricts && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                  </div>
+                </div>
+                {/* City */}
+                <div>
+                  <label className={darkLabel}>City / Town *</label>
+                  <div className="relative">
+                    <select value={selectedCityId} onChange={(e) => setSelectedCityId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedStateId || loadingCities} className={darkSelect}>
+                      <option value="">{!selectedStateId ? "Select State first" : loadingCities ? "Loading Cities..." : cities.length === 0 ? "No cities found" : "Select City"}</option>
+                      {cities.map((ct) => <option key={ct.id} value={ct.id}>{ct.name}</option>)}
+                    </select>
+                    {loadingCities && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Mandal */}
+                <div>
+                  <label className={darkLabel}>Mandal / Tehsil / Taluk <span className="text-[#94A3B8] font-normal">(Optional)</span></label>
+                  <div className="relative">
+                    <select value={selectedMandalId} onChange={(e) => setSelectedMandalId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedDistrictId || loadingMandals} className={darkSelect}>
+                      <option value="">{!selectedDistrictId ? "Select District first" : loadingMandals ? "Loading Mandals..." : mandals.length === 0 ? "No mandals listed" : "Select Mandal"}</option>
+                      {mandals.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                    {loadingMandals && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                  </div>
+                </div>
+                {/* Postal Code */}
+                <div>
+                  <label className={darkLabel}>Postal Code / PIN Code <span className="text-[#94A3B8] font-normal">(Optional)</span></label>
+                  {postalCodes.length > 0 ? (
+                    <div className="relative">
+                      <select value={selectedPostalCodeId} onChange={(e) => { const val = e.target.value ? Number(e.target.value) : ""; setSelectedPostalCodeId(val); const pin = postalCodes.find((p) => p.id === val); if (pin) setPinCodeText(pin.pin_code); }} className={darkSelect}>
+                        <option value="">Select PIN Code</option>
+                        {postalCodes.map((p) => <option key={p.id} value={p.id}>{p.pin_code}{p.locality_name ? ` (${p.locality_name})` : ""}</option>)}
+                      </select>
+                      {loadingPostalCodes && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <input type="text" value={pinCodeText} onChange={(e) => setPinCodeText(e.target.value)} placeholder="e.g. 500081" maxLength={10} className={darkInput} />
+                      {loadingPostalCodes && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -346,47 +365,19 @@ export default function RegisterPage() {
           {/* Passwords */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block font-bold text-brand-deepNavy mb-1">
-                Password
-              </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                minLength={8}
-                maxLength={72}
-                placeholder="At least 8 characters"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border focus:outline-brand-yellow text-xs font-medium"
-              />
+              <label className={darkLabel}>Password</label>
+              <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={72} placeholder="At least 8 characters" className={darkInput} />
             </div>
-
             <div>
-              <label className="block font-bold text-brand-deepNavy mb-1">
-                Confirm Password
-              </label>
-              <input
-                type="password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                minLength={8}
-                maxLength={72}
-                placeholder="Re-enter password"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border focus:outline-brand-yellow text-xs font-medium"
-              />
+              <label className={darkLabel}>Confirm Password</label>
+              <input type="password" required value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} maxLength={72} placeholder="Re-enter password" className={darkInput} />
             </div>
           </div>
 
-          {/* Terms checkbox */}
+          {/* Terms */}
           <div className="pt-2">
-            <label className="flex items-start gap-2 text-brand-textSecondary cursor-pointer text-xs">
-              <input
-                type="checkbox"
-                checked={termsAccepted}
-                onChange={(e) => setTermsAccepted(e.target.checked)}
-                className="accent-brand-yellow mt-0.5"
-              />
+            <label className="flex items-start gap-2 text-[#94A3B8] cursor-pointer text-xs">
+              <input type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} className="accent-[#FACC15] mt-0.5" />
               <span className="leading-relaxed">
                 I agree to VELVORAX Careers Terms of Service, Privacy Policy, and candidate/recruiter code of conduct.
               </span>
@@ -396,18 +387,16 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-brand-yellow hover:bg-brand-yellowHover text-brand-deepNavy font-extrabold text-sm rounded-xl shadow-xs transition-all active:scale-98 flex items-center justify-center gap-2 mt-4"
+            className="w-full py-3 bg-[#FACC15] hover:bg-[#FFD700] text-[#030308] font-extrabold text-sm rounded-xl shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 mt-4 disabled:opacity-60"
           >
             <span>{loading ? "Registering Account..." : `Complete ${accountType} Registration`}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
 
-        <div className="mt-6 pt-5 border-t border-brand-border text-center text-xs text-brand-textSecondary">
+        <div className="mt-6 pt-5 border-t border-white/10 text-center text-xs text-[#94A3B8]">
           Already registered?{" "}
-          <Link href="/login" className="font-bold text-brand-deepNavy hover:underline">
-            Sign In Here
-          </Link>
+          <Link href="/login" className="font-bold text-[#FACC15] hover:underline">Sign In Here</Link>
         </div>
       </div>
     </div>

@@ -12,6 +12,7 @@ from app.core.permissions import get_current_user
 from app.models.user import User, AuditLog, EmailVerificationToken
 from app.models.candidate import CandidateProfile
 from app.models.company import Company, RecruiterProfile
+from app.models.location import Country, StateProvince, District, MandalTehsil, CityTown, PostalCode
 from app.services.email_service import EmailService
 from app.schemas.auth import (
     LoginRequest,
@@ -162,12 +163,101 @@ async def register_candidate(
     db.add(user)
     await db.flush()
 
-    # Create Candidate Profile
+    # Resolve geographic location hierarchy
+    c_name = payload.country
+    s_name = payload.state
+    city_name = payload.city
+    pin_str = payload.pin_code
+
+    country_id = payload.country_id
+    state_id = payload.state_id
+    district_id = payload.district_id
+    city_id = payload.city_id
+    mandal_id = payload.mandal_id
+    postal_code_id = payload.postal_code_id
+
+    # If country_id provided, look up country
+    if country_id:
+        country_obj = (await db.execute(select(Country).where(Country.id == country_id))).scalar_one_or_none()
+        if country_obj:
+            c_name = country_obj.name
+    elif c_name:
+        country_obj = (await db.execute(select(Country).where(Country.name.ilike(c_name.strip())))).scalar_one_or_none()
+        if country_obj:
+            country_id = country_obj.id
+
+    # If state_id provided, validate and lookup state
+    if state_id:
+        state_obj = (await db.execute(select(StateProvince).where(StateProvince.id == state_id))).scalar_one_or_none()
+        if state_obj:
+            if country_id and state_obj.country_id != country_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Selected state does not belong to the selected country."
+                )
+            s_name = state_obj.name
+    elif s_name and country_id:
+        state_obj = (await db.execute(select(StateProvince).where(StateProvince.country_id == country_id, StateProvince.name.ilike(s_name.strip())))).scalar_one_or_none()
+        if state_obj:
+            state_id = state_obj.id
+
+    # If district_id provided, validate and lookup district
+    if district_id:
+        dist_obj = (await db.execute(select(District).where(District.id == district_id))).scalar_one_or_none()
+        if dist_obj:
+            if state_id and dist_obj.state_id != state_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Selected district does not belong to the selected state."
+                )
+    
+    # If mandal_id provided, validate
+    if mandal_id:
+        mandal_obj = (await db.execute(select(MandalTehsil).where(MandalTehsil.id == mandal_id))).scalar_one_or_none()
+        if mandal_obj and district_id and mandal_obj.district_id != district_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Selected mandal does not belong to the selected district."
+            )
+
+    # If city_id provided, lookup city
+    if city_id:
+        city_obj = (await db.execute(select(CityTown).where(CityTown.id == city_id))).scalar_one_or_none()
+        if city_obj:
+            if state_id and city_obj.state_id != state_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Selected city does not belong to the selected state."
+                )
+            city_name = city_obj.name
+    elif city_name and state_id:
+        city_obj = (await db.execute(select(CityTown).where(CityTown.state_id == state_id, CityTown.name.ilike(city_name.strip())))).scalar_one_or_none()
+        if city_obj:
+            city_id = city_obj.id
+
+    # If postal_code_id provided, lookup pin
+    if postal_code_id:
+        pin_obj = (await db.execute(select(PostalCode).where(PostalCode.id == postal_code_id))).scalar_one_or_none()
+        if pin_obj:
+            pin_str = pin_obj.pin_code
+    elif pin_str:
+        pin_obj = (await db.execute(select(PostalCode).where(PostalCode.pin_code == pin_str.strip()))).scalar_one_or_none()
+        if pin_obj:
+            postal_code_id = pin_obj.id
+
+    # Create Candidate Profile with foreign keys and snapshot text
     profile = CandidateProfile(
         user_id=user.id,
-        country=payload.country,
-        state=payload.state,
-        city=payload.city
+        country_id=country_id,
+        state_id=state_id,
+        district_id=district_id,
+        city_id=city_id,
+        mandal_id=mandal_id,
+        postal_code_id=postal_code_id,
+        country=c_name,
+        state=s_name,
+        city=city_name,
+        pin_code=pin_str,
     )
     db.add(profile)
 
@@ -240,8 +330,6 @@ async def register_recruiter(
             name=payload.company_name.strip(),
             slug=comp_slug,
             website=payload.company_website,
-            gstin=payload.company_gstin.strip().upper() if payload.company_gstin else None,
-            cin=payload.company_cin.strip().upper() if payload.company_cin else None,
             headquarters=payload.company_location,
             country="India",
             city=payload.company_location,

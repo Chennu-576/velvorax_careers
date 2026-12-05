@@ -38,17 +38,35 @@ async def get_current_user(
         raise credentials_exception
 
     user_id: Optional[int] = payload.get("user_id")
-    if not isinstance(user_id, int):
-        raise credentials_exception
+    sub: Optional[str] = payload.get("sub")
+    email: Optional[str] = payload.get("email")
 
-    result = await db.execute(select(User).where(User.id == user_id))
-    user = result.scalar_one_or_none()
-    if (
-        user is None
-        or payload.get("sub") != user.email
-        or payload.get("role") != user.role
-    ):
-        raise credentials_exception
+    user: Optional[User] = None
+    if isinstance(user_id, int):
+        # 1. Local FastAPI token: user_id provided
+        result = await db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if user is None or sub != user.email or (payload.get("role") and payload.get("role") != user.role):
+            raise credentials_exception
+    else:
+        # 2. Supabase Auth token: sub is UUID string
+        if not sub:
+            raise credentials_exception
+
+        # Check by supabase_uid or email
+        stmt = select(User).where(User.supabase_uid == sub)
+        user = (await db.execute(stmt)).scalar_one_or_none()
+        if not user and email:
+            stmt_email = select(User).where(User.email == email.lower().strip())
+            user = (await db.execute(stmt_email)).scalar_one_or_none()
+            if user:
+                # Link supabase_uid for future fast lookups
+                user.supabase_uid = sub
+                await db.commit()
+                await db.refresh(user)
+
+        if not user:
+            raise credentials_exception
 
     if not user.is_active:
         raise HTTPException(
@@ -96,14 +114,24 @@ async def require_approved_recruiter(
             .options(selectinload(RecruiterProfile.company))
         )
     ).scalar_one_or_none()
-    if (
-        not profile
-        or not profile.is_approved
-        or not profile.company
-        or not profile.company.is_verified
-    ):
+    if not profile:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your recruiter and company profiles must be approved for this operation.",
+            detail="Recruiter profile not found. Complete your profile and submit for Admin verification.",
+        )
+    if not profile.company:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No associated company found. Complete your company profile and submit for Admin verification.",
+        )
+    missing_parts = []
+    if not profile.is_approved:
+        missing_parts.append("recruiter profile approval")
+    if not profile.company.is_verified:
+        missing_parts.append("company verification")
+    if missing_parts:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Job posting and ATS actions require {' and '.join(missing_parts)}. Please submit for Admin verification.",
         )
     return current_user

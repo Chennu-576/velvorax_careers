@@ -20,9 +20,18 @@ class CandidateRegisterRequest(BaseModel):
     phone: Optional[str] = None
     password: str = Field(..., min_length=8)
     confirm_password: str
-    country: Optional[str] = "India"
-    state: Optional[str] = "Telangana"
-    city: Optional[str] = "Hyderabad"
+    # Geographic IDs
+    country_id: Optional[int] = None
+    state_id: Optional[int] = None
+    district_id: Optional[int] = None
+    city_id: Optional[int] = None
+    mandal_id: Optional[int] = None
+    postal_code_id: Optional[int] = None
+    # Text snapshots / fallbacks
+    country: Optional[str] = None
+    state: Optional[str] = None
+    city: Optional[str] = None
+    pin_code: Optional[str] = None
     terms_accepted: bool = True
 
     @field_validator("password", "confirm_password")
@@ -36,8 +45,6 @@ class RecruiterRegisterRequest(BaseModel):
     phone: Optional[str] = None
     company_name: str = Field(..., min_length=2, max_length=150)
     company_website: Optional[str] = None
-    company_gstin: Optional[str] = Field(None, max_length=15)
-    company_cin: Optional[str] = Field(None, max_length=21)
     company_location: Optional[str] = "Hyderabad, India"
     designation: Optional[str] = "Talent Acquisition Specialist"
     password: str = Field(..., min_length=8)

@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { MapPin, Briefcase, DollarSign, Clock, Building2, CheckCircle2 } from "lucide-react";
 
 export interface JobCardProps {
@@ -40,44 +41,46 @@ export default function JobCard({
   const getArrangementBadge = () => {
     switch (workArrangement.toLowerCase()) {
       case "remote":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+        return "bg-emerald-500/10 text-emerald-400 border-emerald-500/25";
       case "hybrid":
-        return "bg-blue-50 text-blue-700 border-blue-200";
+        return "bg-blue-500/10 text-blue-400 border-blue-500/25";
       default:
-        return "bg-slate-100 text-slate-700 border-slate-200";
+        return "bg-slate-800 text-slate-300 border-white/10";
     }
   };
 
   return (
-    <div className="group bg-white rounded-2xl border border-brand-border p-6 shadow-xs hover:shadow-md hover:border-brand-yellow/60 transition-all flex flex-col justify-between">
+    <div className="group bg-[#0D1016] rounded-2xl border border-white/10 p-6 shadow-md hover:shadow-2xl hover:border-[#FACC15]/60 hover:bg-[#131822] transition-all flex flex-col justify-between">
       <div>
         {/* Top Header: Company & Badges */}
         <div className="flex items-start justify-between gap-4 mb-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-xl bg-brand-softBg border border-brand-border flex items-center justify-center overflow-hidden flex-shrink-0">
+            <div className="w-12 h-12 rounded-xl bg-[#030308] border border-white/10 flex items-center justify-center overflow-hidden flex-shrink-0">
               {companyLogo ? (
                 <img
                   src={companyLogo}
                   alt={companyName}
+                  width={48}
+                  height={48}
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <Building2 className="w-6 h-6 text-brand-corpBlue" />
+                <Building2 className="w-6 h-6 text-[#FACC15]" />
               )}
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-semibold text-brand-deepNavy">
+                <span className="text-sm font-semibold text-white">
                   {companyName}
                 </span>
                 {isVerified && (
                   <span title="Verified Hiring Partner">
-                    <CheckCircle2 className="w-4 h-4 text-brand-success" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-brand-textSecondary mt-0.5">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" />
+              <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">
+                <MapPin className="w-3.5 h-3.5 text-slate-500" />
                 <span>{location}</span>
               </div>
             </div>
@@ -92,29 +95,29 @@ export default function JobCard({
 
         {/* Job Title */}
         <Link href={`/jobs/${slug}`}>
-          <h3 className="text-lg font-bold text-brand-deepNavy group-hover:text-brand-corpBlue transition-colors mb-2 line-clamp-1">
+          <h3 className="text-lg font-bold text-white group-hover:text-[#FACC15] transition-colors mb-2 line-clamp-1">
             {title}
           </h3>
         </Link>
 
         {/* Description Preview */}
         {descriptionPreview && (
-          <p className="text-xs text-brand-textSecondary line-clamp-2 mb-4 leading-relaxed">
+          <p className="text-xs text-slate-400 line-clamp-2 mb-4 leading-relaxed">
             {descriptionPreview}
           </p>
         )}
 
         {/* Highlights: Experience, Type, Salary */}
-        <div className="grid grid-cols-2 gap-2 text-xs text-brand-textSecondary mb-4">
+        <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 mb-4">
           <div className="flex items-center gap-1.5">
-            <Briefcase className="w-3.5 h-3.5 text-slate-400" />
+            <Briefcase className="w-3.5 h-3.5 text-slate-500" />
             <span>
               {experienceLevel} • {employmentType}
             </span>
           </div>
           {salary && (
-            <div className="flex items-center gap-1.5 text-brand-deepNavy font-semibold">
-              <DollarSign className="w-3.5 h-3.5 text-brand-warning" />
+            <div className="flex items-center gap-1.5 text-[#FACC15] font-semibold">
+              <DollarSign className="w-3.5 h-3.5 text-[#FACC15]" />
               <span>{salary}</span>
             </div>
           )}
@@ -126,13 +129,13 @@ export default function JobCard({
             {skills.slice(0, 4).map((skill, idx) => (
               <span
                 key={idx}
-                className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-brand-softBg text-brand-textPrimary border border-brand-border/60"
+                className="px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-[#030308] text-slate-300 border border-white/10"
               >
                 {skill}
               </span>
             ))}
             {skills.length > 4 && (
-              <span className="px-2 py-0.5 rounded-md text-[11px] font-medium text-brand-textSecondary">
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-500">
                 +{skills.length - 4} more
               </span>
             )}
@@ -141,22 +144,22 @@ export default function JobCard({
       </div>
 
       {/* Card Footer: Date & CTAs */}
-      <div className="pt-4 border-t border-brand-border flex items-center justify-between">
-        <div className="flex items-center gap-1 text-[11px] text-brand-textSecondary">
-          <Clock className="w-3.5 h-3.5 text-slate-400" />
+      <div className="pt-4 border-t border-white/10 flex items-center justify-between">
+        <div className="flex items-center gap-1 text-[11px] text-slate-400">
+          <Clock className="w-3.5 h-3.5 text-slate-500" />
           <span>{postedDate}</span>
         </div>
 
         <div className="flex items-center gap-2">
           <Link
             href={`/jobs/${slug}`}
-            className="px-3 py-1.5 text-xs font-semibold text-brand-deepNavy hover:bg-brand-softBg rounded-lg transition-colors"
+            className="px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/5 rounded-lg transition-colors"
           >
             Details
           </Link>
           <Link
             href={`/jobs/${slug}`}
-            className="px-3.5 py-1.5 text-xs font-bold bg-brand-yellow hover:bg-brand-yellowHover text-brand-deepNavy rounded-lg shadow-2xs transition-all"
+            className="px-3.5 py-1.5 text-xs font-extrabold bg-[#FACC15] hover:bg-[#FFD700] text-[#030308] rounded-lg shadow-sm transition-all transform active:scale-95"
           >
             Apply Now
           </Link>

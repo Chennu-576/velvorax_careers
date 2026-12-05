@@ -13,6 +13,7 @@ from app.core.database import async_session_maker, Base
 from app.models.user import User, EmailVerificationToken, PasswordResetToken
 from app.models.company import Company, RecruiterProfile
 from app.models.candidate import CandidateProfile, Resume
+from app.models.job import Job
 from app.models.taxonomy import JobCategory
 from app.services.email_service import EmailService
 from app.cli.bootstrap_admin import bootstrap_superadmin
@@ -753,6 +754,71 @@ async def test_recruiter_vacancy_moderation_lifecycle(async_client: AsyncClient,
     public_res = await async_client.get(f"/api/v1/jobs/{job_data['slug']}")
     assert public_res.status_code == 200
     assert public_res.json()["status"] == "PUBLISHED"
+
+@pytest.mark.asyncio
+async def test_recruiter_dashboard_reports_database_verification_status(
+    async_client: AsyncClient,
+    test_recruiter,
+):
+    response = await async_client.get(
+        "/api/v1/recruiters/dashboard",
+        headers=test_recruiter["headers"],
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["email_verified"] is True
+    assert data["company_verified"] is True
+    assert data["recruiter_approved"] is True
+    assert data["verification_status"] == "Verified / Successful"
+
+@pytest.mark.asyncio
+async def test_expired_vacancy_cannot_be_submitted_or_published(
+    async_client: AsyncClient,
+    test_recruiter,
+    test_admin,
+):
+    expired_payload = {
+        "title": f"Expired Vacancy {uuid.uuid4().hex[:4]}",
+        "category_id": 1,
+        "description": "This vacancy already has an expired deadline.",
+        "application_deadline": "2020-01-01T00:00:00Z",
+        "skills": ["Python"],
+    }
+    expired_create = await async_client.post(
+        "/api/v1/jobs",
+        headers=test_recruiter["headers"],
+        json=expired_payload,
+    )
+    assert expired_create.status_code == 400
+    assert "deadline" in expired_create.json()["detail"].lower()
+
+    future_payload = {
+        "title": f"Future Deadline Vacancy {uuid.uuid4().hex[:4]}",
+        "category_id": 1,
+        "description": "This vacancy has a future deadline.",
+        "application_deadline": "2099-01-01T00:00:00Z",
+        "skills": ["Python"],
+    }
+    create_res = await async_client.post(
+        "/api/v1/jobs",
+        headers=test_recruiter["headers"],
+        json=future_payload,
+    )
+    assert create_res.status_code == 201
+    job_id = create_res.json()["id"]
+
+    async with async_session_maker() as db:
+        job = (
+            await db.execute(select(Job).where(Job.id == job_id))
+        ).scalar_one()
+        job.application_deadline = datetime(2000, 1, 1, tzinfo=timezone.utc)
+        await db.commit()
+
+    approve_res = await async_client.post(
+        f"/api/v1/admin/jobs/{job_id}/approve",
+        headers=test_admin["headers"],
+    )
+    assert approve_res.status_code == 409
 
 @pytest.mark.asyncio
 async def test_taxonomy_categories_coverage(async_client: AsyncClient):

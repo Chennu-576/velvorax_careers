@@ -110,6 +110,7 @@ from app.api import (
     employer_requests,
     training,
     finance,
+    payments,
     admin,
     cms,
 )
@@ -195,6 +196,7 @@ app.include_router(recruiters.router, prefix=settings.API_V1_STR)
 app.include_router(employer_requests.router, prefix=settings.API_V1_STR)
 app.include_router(training.router, prefix=settings.API_V1_STR)
 app.include_router(finance.router, prefix=settings.API_V1_STR)
+app.include_router(payments.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
 app.include_router(cms.router, prefix=settings.API_V1_STR)
 

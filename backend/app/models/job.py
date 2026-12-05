@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional, List
-from sqlalchemy import String, Boolean, DateTime, Integer, ForeignKey, Text, Float
+from sqlalchemy import String, Boolean, DateTime, Integer, ForeignKey, Text, Float, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 
@@ -72,6 +72,20 @@ class Job(Base):
     subcategory = relationship("JobSubcategory", back_populates="jobs")
     skills = relationship("JobSkill", back_populates="job", cascade="all, delete-orphan")
     applications = relationship("Application", back_populates="job", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("ix_jobs_public_active", "status", "application_deadline", "is_featured"),
+        Index("ix_jobs_company_status", "company_id", "status"),
+    )
+
+    @property
+    def is_expired(self) -> bool:
+        if not self.application_deadline:
+            return False
+        deadline = self.application_deadline
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=timezone.utc)
+        return deadline <= datetime.now(timezone.utc)
 
 class JobSkill(Base):
     __tablename__ = "job_skills"

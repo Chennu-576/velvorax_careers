@@ -1,4 +1,5 @@
 from typing import Optional, List, Any
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy import select, func, and_
 from sqlalchemy.orm import selectinload
@@ -65,14 +66,22 @@ async def list_categories(
     result = await db.execute(stmt)
     categories = result.scalars().all()
 
-    # Calculate active job counts
+    now = datetime.now(timezone.utc)
+    count_rows = (
+        await db.execute(
+            select(Job.category_id, func.count(Job.id))
+            .where(
+                Job.status == "PUBLISHED",
+                (Job.application_deadline.is_(None) | (Job.application_deadline > now)),
+            )
+            .group_by(Job.category_id)
+        )
+    ).all()
+    active_counts = dict(count_rows)
+
     response_items = []
     for cat in categories:
-        job_count_stmt = select(func.count(Job.id)).where(
-            Job.category_id == cat.id,
-            Job.status == "PUBLISHED"
-        )
-        active_count = (await db.execute(job_count_stmt)).scalar_one()
+        active_count = active_counts.get(cat.id, 0)
 
         item = CategoryWithJobsResponse(
             id=cat.id,
@@ -104,9 +113,11 @@ async def get_category_by_slug(
     if not cat:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Category '{slug}' not found.")
 
+    now = datetime.now(timezone.utc)
     job_count_stmt = select(func.count(Job.id)).where(
         Job.category_id == cat.id,
-        Job.status == "PUBLISHED"
+        Job.status == "PUBLISHED",
+        (Job.application_deadline.is_(None) | (Job.application_deadline > now)),
     )
     active_count = (await db.execute(job_count_stmt)).scalar_one()
 

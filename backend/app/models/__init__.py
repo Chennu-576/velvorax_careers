@@ -18,6 +18,7 @@ from app.models.application import Application, ApplicationStatusHistory, Recrui
 from app.models.employer_request import EmployerHiringRequest, HiringRequestStatusHistory
 from app.models.training import TrainingProgram, TrainingEnrollment
 from app.models.finance import Invoice, InvoiceItem, Payment
+from app.models.commerce_payment import CommercePayment, CandidateCreditLedger, RazorpayWebhookEvent
 from app.models.cms import CMSContent, Announcement, PlatformSetting
 
 __all__ = [
@@ -56,6 +57,9 @@ __all__ = [
     "Invoice",
     "InvoiceItem",
     "Payment",
+    "CommercePayment",
+    "CandidateCreditLedger",
+    "RazorpayWebhookEvent",
     "CMSContent",
     "Announcement",
     "PlatformSetting",

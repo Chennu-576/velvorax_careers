@@ -5,7 +5,7 @@ import Logo from "./Logo";
 
 export default function Footer() {
   return (
-    <footer className="bg-brand-deepNavy text-white pt-16 pb-12 border-t border-brand-secondaryNavy">
+    <footer className="bg-[#030308] text-white pt-16 pb-12 border-t border-white/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-white/10">
           {/* Col 1: Left-aligned Logo & Company Mission */}
@@ -66,6 +66,11 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/blog" className="hover:text-white transition-colors">
+                  Career Blog
+                </Link>
+              </li>
+              <li>
                 <Link href="/login" className="hover:text-white transition-colors">
                   Unified Login
                 </Link>
@@ -106,7 +111,7 @@ export default function Footer() {
                   href="mailto:raraju@velvorax.tech"
                   className="hover:text-white transition-colors"
                 >
-                  raraju@velvorax.tech
+                  rarajuvagga@velvorax.tech
                 </a>
               </li>
               <li className="flex items-center gap-2.5">

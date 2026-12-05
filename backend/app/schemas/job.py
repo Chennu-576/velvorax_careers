@@ -137,6 +137,8 @@ class JobResponse(BaseModel):
     application_deadline: Optional[datetime] = None
     status: str
     is_featured: bool
+    is_expired: bool = False
+    created_by_recruiter_id: Optional[int] = None
     rejection_reason: Optional[str] = None
     approved_by_admin_id: Optional[int] = None
     approved_at: Optional[datetime] = None

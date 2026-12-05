@@ -1,8 +1,9 @@
 from typing import Optional, List, Any
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Path
 from sqlalchemy import select, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from app.core.database import get_db
 from app.models.location import Country, StateProvince, District, MandalTehsil, CityTown, PostalCode
@@ -11,6 +12,8 @@ from app.models.job import Job
 router = APIRouter(prefix="/locations", tags=["Geographic Database"])
 
 class CountryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     name: str
     iso2: str
@@ -22,48 +25,48 @@ class CountryResponse(BaseModel):
     is_active: bool
     active_jobs_count: int = 0
 
-    class Config:
-        from_attributes = True
 
 class StateResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     country_id: int
     name: str
     code: Optional[str] = None
     is_active: bool
 
-    class Config:
-        from_attributes = True
 
 class DistrictResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     state_id: int
     name: str
     is_active: bool
 
-    class Config:
-        from_attributes = True
 
 class MandalResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     district_id: int
     name: str
     is_active: bool
 
-    class Config:
-        from_attributes = True
 
 class CityResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     state_id: int
     district_id: Optional[int] = None
     name: str
     is_active: bool
 
-    class Config:
-        from_attributes = True
 
 class PostalCodeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     city_id: Optional[int] = None
     district_id: Optional[int] = None
@@ -71,14 +74,13 @@ class PostalCodeResponse(BaseModel):
     pin_code: str
     locality_name: Optional[str] = None
 
-    class Config:
-        from_attributes = True
 
 @router.get("/countries", response_model=List[CountryResponse])
 async def list_countries(
     region: Optional[str] = Query(None, description="Asia, Europe, North America, etc."),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
+    """Fetch active countries."""
     conditions = [Country.is_active == True]
     if region:
         conditions.append(Country.region == region)
@@ -86,13 +88,21 @@ async def list_countries(
     stmt = select(Country).where(and_(*conditions)).order_by(Country.name.asc())
     countries = (await db.execute(stmt)).scalars().all()
 
+    # Optimized aggregate query to eliminate N+1 overhead
+    job_counts_stmt = (
+        select(Job.country, func.count(Job.id))
+        .where(
+            Job.status == "PUBLISHED",
+            (Job.application_deadline.is_(None) | (Job.application_deadline > datetime.now(timezone.utc))),
+        )
+        .group_by(Job.country)
+    )
+    job_counts_res = await db.execute(job_counts_stmt)
+    job_counts = dict(job_counts_res.all())
+
     response_items = []
     for c in countries:
-        job_count_stmt = select(func.count(Job.id)).where(
-            Job.country == c.name,
-            Job.status == "PUBLISHED"
-        )
-        active_jobs = (await db.execute(job_count_stmt)).scalar_one()
+        active_jobs = job_counts.get(c.name, 0)
 
         item = CountryResponse(
             id=c.id,
@@ -110,28 +120,40 @@ async def list_countries(
 
     return response_items
 
+
 @router.get("/states", response_model=List[StateResponse])
 async def list_states(
     country_id: Optional[int] = Query(None),
     country: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
-    target_country_id = country_id
-    if not target_country_id and country:
-        stmt = select(Country.id).where(Country.name.ilike(f"%{country.strip()}%"))
-        target_country_id = (await db.execute(stmt)).scalar_one_or_none()
+    """Fetch states/provinces by country query param."""
+    return await _fetch_states(db, country_id=country_id, country_name=country)
 
+
+@router.get("/states/{country_id}", response_model=List[StateResponse])
+async def get_states_by_country_id(
+    country_id: int = Path(..., description="Country ID"),
+    db: AsyncSession = Depends(get_db)
+) -> Any:
+    """Fetch states/provinces by country path parameter."""
+    return await _fetch_states(db, country_id=country_id)
+
+
+async def _fetch_states(db: AsyncSession, country_id: Optional[int] = None, country_name: Optional[str] = None) -> List[StateResponse]:
     conditions = [StateProvince.is_active == True]
-    if target_country_id:
-        conditions.append(StateProvince.country_id == target_country_id)
+    if country_id:
+        conditions.append(StateProvince.country_id == country_id)
+    if country_name:
+        conditions.append(Country.name.ilike(f"%{country_name.strip()}%"))
 
-    stmt = (
-        select(StateProvince)
-        .where(and_(*conditions))
-        .order_by(StateProvince.name.asc())
-    )
+    stmt = select(StateProvince)
+    if country_name:
+        stmt = stmt.join(Country, Country.id == StateProvince.country_id)
+    stmt = stmt.where(and_(*conditions)).order_by(StateProvince.name.asc())
     states = (await db.execute(stmt)).scalars().all()
     return [StateResponse.model_validate(s) for s in states]
+
 
 @router.get("/districts", response_model=List[DistrictResponse])
 async def list_districts(
@@ -139,45 +161,67 @@ async def list_districts(
     state: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
-    target_state_id = state_id
-    if not target_state_id and state:
-        stmt = select(StateProvince.id).where(StateProvince.name.ilike(f"%{state.strip()}%"))
-        target_state_id = (await db.execute(stmt)).scalar_one_or_none()
+    """Fetch districts by state query parameter."""
+    return await _fetch_districts(db, state_id=state_id, state_name=state)
 
+
+@router.get("/districts/{state_id}", response_model=List[DistrictResponse])
+async def get_districts_by_state_id(
+    state_id: int = Path(..., description="State ID"),
+    db: AsyncSession = Depends(get_db)
+) -> Any:
+    """Fetch districts by state path parameter."""
+    return await _fetch_districts(db, state_id=state_id)
+
+
+async def _fetch_districts(db: AsyncSession, state_id: Optional[int] = None, state_name: Optional[str] = None) -> List[DistrictResponse]:
     conditions = [District.is_active == True]
-    if target_state_id:
-        conditions.append(District.state_id == target_state_id)
+    if state_id:
+        conditions.append(District.state_id == state_id)
+    if state_name:
+        conditions.append(StateProvince.name.ilike(f"%{state_name.strip()}%"))
 
-    stmt = (
-        select(District)
-        .where(and_(*conditions))
-        .order_by(District.name.asc())
-    )
+    stmt = select(District)
+    if state_name:
+        stmt = stmt.join(StateProvince, StateProvince.id == District.state_id)
+    stmt = stmt.where(and_(*conditions)).order_by(District.name.asc())
     districts = (await db.execute(stmt)).scalars().all()
     return [DistrictResponse.model_validate(d) for d in districts]
 
+
 @router.get("/mandals", response_model=List[MandalResponse])
 async def list_mandals(
-    district_id: Optional[int] = Query(None, description="Indian administrative Mandal/Tehsil lookup"),
+    district_id: Optional[int] = Query(None, description="District ID"),
     district: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
-    target_dist_id = district_id
-    if not target_dist_id and district:
-        stmt = select(District.id).where(District.name.ilike(f"%{district.strip()}%"))
-        target_dist_id = (await db.execute(stmt)).scalar_one_or_none()
+    """Fetch mandals/tehsils by district query parameter."""
+    return await _fetch_mandals(db, district_id=district_id, district_name=district)
 
+
+@router.get("/mandals/{district_id}", response_model=List[MandalResponse])
+async def get_mandals_by_district_id(
+    district_id: int = Path(..., description="District ID"),
+    db: AsyncSession = Depends(get_db)
+) -> Any:
+    """Fetch mandals/tehsils by district path parameter."""
+    return await _fetch_mandals(db, district_id=district_id)
+
+
+async def _fetch_mandals(db: AsyncSession, district_id: Optional[int] = None, district_name: Optional[str] = None) -> List[MandalResponse]:
     conditions = [MandalTehsil.is_active == True]
-    if target_dist_id:
-        conditions.append(MandalTehsil.district_id == target_dist_id)
+    if district_id:
+        conditions.append(MandalTehsil.district_id == district_id)
+    if district_name:
+        conditions.append(District.name.ilike(f"%{district_name.strip()}%"))
 
-    stmt = (
-        select(MandalTehsil)
-        .where(and_(*conditions))
-        .order_by(MandalTehsil.name.asc())
-    )
+    stmt = select(MandalTehsil)
+    if district_name:
+        stmt = stmt.join(District, District.id == MandalTehsil.district_id)
+    stmt = stmt.where(and_(*conditions)).order_by(MandalTehsil.name.asc())
     mandals = (await db.execute(stmt)).scalars().all()
     return [MandalResponse.model_validate(m) for m in mandals]
+
 
 @router.get("/cities", response_model=List[CityResponse])
 async def list_cities(
@@ -186,29 +230,52 @@ async def list_cities(
     district_id: Optional[int] = Query(None),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
+    """Fetch cities/towns by state and optional district query params."""
+    return await _fetch_cities(db, state_id=state_id, state_name=state, district_id=district_id)
+
+
+@router.get("/cities/{state_id}", response_model=List[CityResponse])
+async def get_cities_by_state_id(
+    state_id: int = Path(..., description="State ID"),
+    district_id: Optional[int] = Query(None, description="Optional District filter"),
+    db: AsyncSession = Depends(get_db)
+) -> Any:
+    """Fetch cities/towns by state path parameter and optional district query param."""
+    return await _fetch_cities(db, state_id=state_id, district_id=district_id)
+
+
+async def _fetch_cities(
+    db: AsyncSession,
+    state_id: Optional[int] = None,
+    state_name: Optional[str] = None,
+    district_id: Optional[int] = None
+) -> List[CityResponse]:
     conditions = [CityTown.is_active == True]
     if state_id:
         conditions.append(CityTown.state_id == state_id)
-    elif state:
-        stmt = select(StateProvince.id).where(StateProvince.name.ilike(f"%{state.strip()}%"))
-        sid = (await db.execute(stmt)).scalar_one_or_none()
-        if sid:
-            conditions.append(CityTown.state_id == sid)
+    if state_name:
+        conditions.append(StateProvince.name.ilike(f"%{state_name.strip()}%"))
 
     if district_id:
         conditions.append(CityTown.district_id == district_id)
 
-    stmt = select(CityTown).where(and_(*conditions)).order_by(CityTown.name.asc())
+    stmt = select(CityTown)
+    if state_name:
+        stmt = stmt.join(StateProvince, StateProvince.id == CityTown.state_id)
+    stmt = stmt.where(and_(*conditions)).order_by(CityTown.name.asc())
     cities = (await db.execute(stmt)).scalars().all()
     return [CityResponse.model_validate(c) for c in cities]
+
 
 @router.get("/postal-codes", response_model=List[PostalCodeResponse])
 async def list_postal_codes(
     q: Optional[str] = Query(None, description="PIN code or locality name search"),
     city_id: Optional[int] = Query(None),
     district_id: Optional[int] = Query(None),
+    mandal_id: Optional[int] = Query(None),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
+    """Fetch postal codes / PIN codes filtered by city, district, mandal, or text query."""
     conditions = []
     if q:
         conditions.append(
@@ -219,7 +286,12 @@ async def list_postal_codes(
         conditions.append(PostalCode.city_id == city_id)
     if district_id:
         conditions.append(PostalCode.district_id == district_id)
+    if mandal_id:
+        conditions.append(PostalCode.mandal_id == mandal_id)
 
-    stmt = select(PostalCode).where(and_(*conditions)).limit(50)
+    stmt = select(PostalCode)
+    if conditions:
+        stmt = stmt.where(and_(*conditions))
+    stmt = stmt.order_by(PostalCode.pin_code.asc()).limit(100)
     pins = (await db.execute(stmt)).scalars().all()
     return [PostalCodeResponse.model_validate(p) for p in pins]

@@ -12,6 +12,7 @@ from app.models.user import User
 from app.models.company import Company, RecruiterProfile
 from app.models.taxonomy import JobCategory, JobSubcategory
 from app.models.job import Job, JobSkill
+from app.models.commerce_payment import CommercePayment
 from app.schemas.job import JobCreate, JobUpdate, JobResponse, JobListResponse
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
@@ -39,8 +40,11 @@ async def list_jobs(
     page_size: int = Query(10, ge=1, le=100),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
-    # Base query for published jobs
-    conditions = [Job.status == "PUBLISHED"]
+    now = datetime.now(timezone.utc)
+    conditions = [
+        Job.status == "PUBLISHED",
+        or_(Job.application_deadline.is_(None), Job.application_deadline > now),
+    ]
 
     if job_type:
         conditions.append(Job.job_type == job_type.upper())
@@ -154,7 +158,11 @@ async def get_job_by_slug_or_id(
 
     stmt = (
         select(Job)
-        .where(condition, Job.status == "PUBLISHED")
+        .where(
+            condition,
+            Job.status == "PUBLISHED",
+            or_(Job.application_deadline.is_(None), Job.application_deadline > datetime.now(timezone.utc)),
+        )
         .options(
             selectinload(Job.company),
             selectinload(Job.category),
@@ -183,6 +191,12 @@ async def create_job(
     current_user: User = Depends(require_approved_recruiter),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
+    if payload.application_deadline and payload.application_deadline <= datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Application deadline must be in the future.",
+        )
+
     company_id = payload.company_id
     recruiter_profile_id = None
 
@@ -244,7 +258,9 @@ async def create_job(
         benefits=payload.benefits,
         openings=payload.openings,
         application_deadline=payload.application_deadline,
-        status="PUBLISHED" if current_user.role in ["ADMIN", "SUPER_ADMIN"] else "PENDING_APPROVAL"
+        # Recruiter-created listings remain private drafts until the separate
+        # Razorpay posting charge is captured; admins still publish directly.
+        status="PUBLISHED" if current_user.role in ["ADMIN", "SUPER_ADMIN"] else "DRAFT"
     )
     db.add(job)
     await db.flush()
@@ -299,6 +315,25 @@ async def update_job(
     update_data = payload.model_dump(exclude_unset=True)
     skills = update_data.pop("skills", None)
     for field, val in update_data.items():
+        if (
+            field == "status"
+            and current_user.role == "RECRUITER"
+            and job.status == "DRAFT"
+            and str(val).upper() == "PENDING_APPROVAL"
+        ):
+            paid = await db.scalar(
+                select(CommercePayment.id).where(
+                    CommercePayment.job_id == job.id,
+                    CommercePayment.purpose == "JOB_POSTING",
+                    CommercePayment.status == "CAPTURED",
+                    CommercePayment.fulfillment_status == "FULFILLED",
+                )
+            )
+            if not paid:
+                raise HTTPException(
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                    detail="Pay the ₹10 job posting fee before submitting this draft for approval.",
+                )
         if field == "status" and current_user.role == "RECRUITER":
             if val.upper() in ["PUBLISHED", "APPROVED"]:
                 raise HTTPException(
@@ -314,6 +349,16 @@ async def update_job(
         for skill_name in skills:
             if skill_name.strip():
                 db.add(JobSkill(job_id=job.id, skill_name=skill_name.strip(), is_required=True))
+
+    if (
+        job.status == "PUBLISHED"
+        and job.application_deadline
+        and job.application_deadline <= datetime.now(timezone.utc)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot publish or keep visible a vacancy whose application deadline has passed.",
+        )
 
     # Recruiter lifecycle state machine: If rejected job is edited by recruiter, reset to PENDING_APPROVAL
     if current_user.role == "RECRUITER" and job.status == "REJECTED":
@@ -355,11 +400,30 @@ async def update_job_status(
                 detail=f"Invalid target status '{target_status}' for recruiter."
             )
         if target_status == "PENDING_APPROVAL":
+            if job.status == "DRAFT":
+                paid = await db.scalar(
+                    select(CommercePayment.id).where(
+                        CommercePayment.job_id == job.id,
+                        CommercePayment.purpose == "JOB_POSTING",
+                        CommercePayment.status == "CAPTURED",
+                        CommercePayment.fulfillment_status == "FULFILLED",
+                    )
+                )
+                if not paid:
+                    raise HTTPException(
+                        status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                        detail="Pay the ₹10 job posting fee before submitting this draft for approval.",
+                    )
             job.rejection_reason = None
         job.status = target_status
     else:
         # Admin / Super Admin
         job.status = status_val.upper()
+        if job.status == "PUBLISHED" and job.application_deadline and job.application_deadline <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot approve or publish an expired vacancy.",
+            )
         if job.status == "PUBLISHED":
             job.approved_by_admin_id = current_user.id
             job.approved_at = datetime.now(timezone.utc)

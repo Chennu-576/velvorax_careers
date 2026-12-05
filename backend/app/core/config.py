@@ -15,31 +15,54 @@ class Settings(BaseSettings):
     SECRET_KEY: str = Field(min_length=32)
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
-    SUPERADMIN_EMAIL: str = "admin@velvorax.tech"
+    SUPERADMIN_EMAIL: str
     SUPERADMIN_PASSWORD: Optional[str] = None
     ENVIRONMENT: str = "development"
     FRONTEND_URL: str = "https://velvorax-careers.vercel.app"
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: str = "lax"
 
-    # Email delivery
-    EMAIL_PROVIDER: Literal["resend", "smtp"] = "resend"
-    RESEND_API_KEY: str = ""
-    SMTP_HOST: str = ""
+    # Email delivery via Gmail SMTP
+    EMAIL_PROVIDER: str = "smtp"
+    SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_USE_TLS: bool = True
     SMTP_USE_SSL: bool = False
     EMAIL_FROM: str = Field(
-        default="no-reply@velvorax.tech",
+        default="",
         validation_alias=AliasChoices("EMAIL_FROM", "SMTP_FROM_EMAIL"),
     )
 
-    # Vercel Blob / Resume Storage
+    # Supabase Infrastructure
+    SUPABASE_URL: str = ""
+    SUPABASE_ANON_KEY: str = Field(
+        default="",
+        validation_alias=AliasChoices("SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEY")
+    )
+    SUPABASE_SERVICE_ROLE_KEY: str = Field(
+        default="",
+        validation_alias=AliasChoices("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY")
+    )
+    SUPABASE_JWT_SECRET: str = ""
+    SUPABASE_JWT_JWKS_URL: str = ""
+    SUPABASE_STORAGE_BUCKET: str = Field(
+        default="resumes",
+        validation_alias=AliasChoices("SUPABASE_STORAGE_BUCKET", "SUPABASE_RESUME_BUCKET")
+    )
+
+    # Resume Storage & Optimization Constraints
     BLOB_READ_WRITE_TOKEN: str = ""
-    MAX_RESUME_SIZE_BYTES: int = 2 * 1024 * 1024  # 2 MB limit
+    MAX_RESUME_SIZE_BYTES: int = 1 * 1024 * 1024  # 1 MB strict ceiling (1,048,576 bytes)
+    PREFERRED_RESUME_MAX_BYTES: int = 400 * 1024  # 300-400 KB preferred optimization threshold
     MAX_TOTAL_STORAGE_BYTES: int = 950 * 1024 * 1024  # 950 MB safety threshold
+
+    # Razorpay credentials are server-side only. The Key ID may be returned to
+    # authenticated clients to initialize Checkout; secret values must not be.
+    RAZORPAY_KEY_ID: str = ""
+    RAZORPAY_KEY_SECRET: str = ""
+    RAZORPAY_WEBHOOK_SECRET: str = ""
 
     # CORS
     CORS_ORIGINS: List[str] = [
@@ -59,54 +82,3 @@ settings = Settings()
 
 
 
-# from typing import List, Optional
-
-# from pydantic import field_validator
-# from pydantic_settings import BaseSettings, SettingsConfigDict
-
-
-# class Settings(BaseSettings):
-#     PROJECT_NAME: str = "VELVORAX Careers API"
-#     VERSION: str = "1.0.0"
-#     API_V1_STR: str = "/api/v1"
-
-#     # PostgreSQL is mandatory
-#     DATABASE_URL: str
-
-#     # Security
-#     SECRET_KEY: str
-#     ALGORITHM: str = "HS256"
-#     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
-
-#     SUPERADMIN_EMAIL: Optional[str] = None
-#     SUPERADMIN_PASSWORD: Optional[str] = None
-
-#     # Storage
-#     BLOB_READ_WRITE_TOKEN: str = ""
-#     MAX_RESUME_SIZE_BYTES: int = 2 * 1024 * 1024
-#     MAX_TOTAL_STORAGE_BYTES: int = 950 * 1024 * 1024
-
-#     # CORS
-#     CORS_ORIGINS: List[str] = [
-#         "http://localhost:3000",
-#         "http://127.0.0.1:3000",
-#         "http://localhost:3001"
-#     ]
-
-#     model_config = SettingsConfigDict(
-#         env_file=".env",
-#         env_file_encoding="utf-8",
-#         extra="ignore"
-#     )
-
-#     @field_validator("DATABASE_URL")
-#     @classmethod
-#     def validate_database_url(cls, value: str) -> str:
-#         if not value.startswith("postgresql+asyncpg://"):
-#             raise ValueError(
-#                 "Only PostgreSQL with asyncpg is supported."
-#             )
-#         return value
-
-
-# settings = Settings()

@@ -43,10 +43,26 @@ def create_access_token(
     return encoded_jwt
 
 def decode_token(token: str) -> Optional[dict]:
+    # 1. Attempt decode using application SECRET_KEY
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        if not isinstance(payload, dict):
-            return None
-        return payload
+        if isinstance(payload, dict):
+            return payload
     except JWTError:
-        return None
+        pass
+
+    # 2. Attempt decode using SUPABASE_JWT_SECRET if configured
+    if settings.SUPABASE_JWT_SECRET:
+        try:
+            payload = jwt.decode(
+                token,
+                settings.SUPABASE_JWT_SECRET,
+                algorithms=["HS256"],
+                options={"verify_aud": False}
+            )
+            if isinstance(payload, dict):
+                return payload
+        except JWTError:
+            pass
+
+    return None

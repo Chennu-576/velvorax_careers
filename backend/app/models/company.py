@@ -26,6 +26,11 @@ class Company(Base):
     
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     is_hiring_partner: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    verification_status: Mapped[str] = mapped_column(String(30), default="NOT_SUBMITTED", nullable=False, index=True)
+    verification_submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    info_request_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    verification_evidence_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     verification_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     verified_by_user_id: Mapped[Optional[int]] = mapped_column(
@@ -53,6 +58,14 @@ class RecruiterProfile(Base):
     work_email: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     is_approved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    verification_status: Mapped[str] = mapped_column(String(30), default="NOT_SUBMITTED", nullable=False, index=True)
+    verification_submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    info_request_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by_user_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(
@@ -61,5 +74,5 @@ class RecruiterProfile(Base):
         onupdate=lambda: datetime.now(timezone.utc)
     )
 
-    user = relationship("User", back_populates="recruiter_profile")
+    user = relationship("User", foreign_keys=[user_id], back_populates="recruiter_profile")
     company = relationship("Company", back_populates="recruiters")

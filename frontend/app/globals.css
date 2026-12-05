@@ -3,29 +3,93 @@
 @tailwind utilities;
 
 :root {
-  --foreground-rgb: 23, 32, 51;
-  --background-rgb: 245, 247, 251;
+  --foreground-rgb: 248, 250, 252;
+  --background-rgb: 3, 3, 8;
 }
 
 body {
   color: rgb(var(--foreground-rgb));
-  background-color: #F5F7FB;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: #030308;
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   overflow-x: hidden;
 }
 
-/* Custom Scrollbar */
+.dashboard-dark {
+  min-height: 70vh;
+  color: #F8FAFC;
+}
+
+.dashboard-dark .bg-white {
+  background-color: #0D1016;
+  color: #F8FAFC;
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+
+.dashboard-dark .bg-brand-softBg {
+  background-color: #080B10;
+  color: #F8FAFC;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.dashboard-dark .text-brand-deepNavy,
+.dashboard-dark .text-brand-corpBlue {
+  color: #F8FAFC;
+}
+
+.dashboard-dark .text-brand-textSecondary,
+.dashboard-dark .text-brand-textPrimary,
+.dashboard-dark .text-slate-400,
+.dashboard-dark .text-slate-500 {
+  color: #94A3B8;
+}
+
+.dashboard-dark .border-brand-border,
+.dashboard-dark .divide-brand-border > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.10);
+}
+
+.dashboard-dark input,
+.dashboard-dark textarea,
+.dashboard-dark select {
+  color: #F8FAFC;
+  background-color: #080B10;
+  border-color: rgba(255, 255, 255, 0.12);
+  color-scheme: dark;
+}
+
+.dashboard-dark input::placeholder,
+.dashboard-dark textarea::placeholder {
+  color: #64748B;
+}
+
+.dashboard-dark option {
+  color: #F8FAFC;
+  background-color: #0D1016;
+}
+
+.dashboard-dark .bg-brand-yellow,
+.dashboard-dark .bg-brand-yellowHover {
+  color: #0E1726;
+}
+
+.dashboard-dark .hover\:bg-brand-softBg:hover {
+  background-color: #131822;
+  color: #F8FAFC;
+}
+
+/* Custom Dark Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #030308;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #1e293b;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #334155;
 }

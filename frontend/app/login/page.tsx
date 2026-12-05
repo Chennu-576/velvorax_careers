@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Shield, Lock, Mail, Eye, EyeOff, AlertCircle, ArrowRight, UserCheck } from "lucide-react";
+import { Shield, Lock, Mail, Eye, EyeOff, AlertCircle, ArrowRight } from "lucide-react";
 import Logo from "@/components/layout/Logo";
 import { API_BASE_URL, saveAuth } from "@/lib/api";
 
@@ -12,7 +12,6 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const returnUrl = searchParams.get("redirect");
 
-  // Single common role selector with 3 options: Admin, Recruiter/HR, Candidate
   const [selectedRole, setSelectedRole] = useState<"Admin" | "Recruiter/HR" | "Candidate">("Candidate");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,11 +25,13 @@ function LoginForm() {
     const registeredEmail = searchParams.get("email");
     if (registeredEmail) setEmail(registeredEmail);
     if (searchParams.get("registered") === "1") {
-      setNotice(searchParams.get("verify") === "1"
-        ? searchParams.get("email_sent") === "1"
-          ? "Registration successful. Check your email and verify your account before logging in."
-          : "Registration successful, but we could not deliver the verification email. Use Resend verification below."
-        : "Registration successful. You can log in now.");
+      setNotice(
+        searchParams.get("verify") === "1"
+          ? searchParams.get("email_sent") === "1"
+            ? "Registration successful. Check your email and verify your account before logging in."
+            : "Registration successful, but we could not deliver the verification email. Use Resend verification below."
+          : "Registration successful. You can log in now."
+      );
     }
   }, [searchParams]);
 
@@ -49,12 +50,12 @@ function LoginForm() {
         body: JSON.stringify({ email: email.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || "Unable to resend the verification link.");
-      }
-      setNotice(data.verification_email_sent
-        ? "A verification email was sent. Check your inbox and spam folder."
-        : "We could not confirm delivery. If your account is unverified, try again later or check the email address.");
+      if (!res.ok) throw new Error(data.detail || "Unable to resend the verification link.");
+      setNotice(
+        data.verification_email_sent
+          ? "A verification email was sent. Check your inbox and spam folder."
+          : "We could not confirm delivery. If your account is unverified, try again later or check the email address."
+      );
     } catch {
       setError("Unable to resend the verification link. Please try again later.");
     } finally {
@@ -66,37 +67,26 @@ function LoginForm() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim(),
-          password,
-          role: selectedRole,
-        }),
+        body: JSON.stringify({ email: email.trim(), password, role: selectedRole }),
       });
-
       const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.detail || "Authentication failed. Please verify credentials and selected portal.");
-      }
-
-      // Save token & user profile
+      if (!res.ok) throw new Error(data.detail || "Authentication failed. Please verify credentials and selected portal.");
       saveAuth(data.access_token, data.user);
-
-      const dashboard = data.role === "ADMIN" || data.role === "SUPER_ADMIN"
-        ? "/admin/dashboard"
-        : data.role === "RECRUITER"
+      const dashboard =
+        data.role === "ADMIN" || data.role === "SUPER_ADMIN"
+          ? "/admin/dashboard"
+          : data.role === "RECRUITER"
           ? "/recruiter/dashboard"
           : "/candidate/dashboard";
-      const safeReturnUrl = returnUrl &&
-        (returnUrl === dashboard || returnUrl.startsWith(`${dashboard}/`))
-        ? returnUrl
-        : dashboard;
+      const safeReturnUrl =
+        returnUrl && (returnUrl === dashboard || returnUrl.startsWith(`${dashboard}/`))
+          ? returnUrl
+          : dashboard;
       router.push(safeReturnUrl);
     } catch (err: any) {
       setError(err.message);
@@ -105,99 +95,92 @@ function LoginForm() {
     }
   };
 
+  const roles: Array<"Admin" | "Recruiter/HR" | "Candidate"> = ["Candidate", "Recruiter/HR", "Admin"];
+
   return (
-    <div className="min-h-[85vh] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md bg-white rounded-3xl border border-brand-border p-8 shadow-md">
+    <div className="min-h-screen bg-[#030308] flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md bg-[#0D1016] rounded-3xl border border-white/10 p-8 shadow-2xl">
         {/* Header */}
         <div className="text-center mb-6">
           <div className="flex justify-center mb-3">
             <Logo />
           </div>
-          <h1 className="text-2xl font-extrabold text-brand-deepNavy">
-            Sign In to VELVORAX
-          </h1>
-          <p className="text-xs text-brand-textSecondary mt-1">
+          <h1 className="text-2xl font-extrabold text-[#F8FAFC]">Sign In to VELVORAX</h1>
+          <p className="text-xs text-[#94A3B8] mt-1">
             One unified portal for candidates, recruiters, and platform administrators.
           </p>
         </div>
 
-        {/* Unified Role Selector (Section 6.1 mandatory requirement) */}
+        {/* Role Selector */}
         <div className="mb-6">
-          <label className="block text-xs font-bold uppercase tracking-wider text-brand-deepNavy mb-2">
-            Select Your Account Role
+          <label className="block text-xs font-bold uppercase tracking-widest text-[#94A3B8] mb-2">
+            Sign in as
           </label>
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-brand-softBg rounded-2xl border border-brand-border">
-            {(["Candidate", "Recruiter/HR", "Admin"] as const).map((role) => (
+          <div className="grid grid-cols-3 gap-1 bg-[#0A0A0A] rounded-2xl p-1 border border-white/10">
+            {roles.map((role) => (
               <button
                 key={role}
                 type="button"
-                onClick={() => {
-                  setSelectedRole(role);
-                  setError(null);
-                }}
-                className={`py-2 text-xs font-bold rounded-xl transition-all ${
+                onClick={() => { setSelectedRole(role); setError(null); }}
+                className={`py-2.5 text-xs font-bold rounded-xl transition-all ${
                   selectedRole === role
-                    ? "bg-brand-deepNavy text-brand-yellow shadow-xs"
-                    : "text-brand-textSecondary hover:text-brand-deepNavy"
+                    ? "bg-[#FACC15] text-[#030308] shadow-sm"
+                    : "text-[#94A3B8] hover:text-[#F8FAFC]"
                 }`}
               >
                 {role}
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-slate-500 mt-1.5 text-center">
-            Logging in as: <strong className="text-brand-deepNavy">{selectedRole}</strong>
+          <p className="text-[11px] text-[#94A3B8] mt-1.5 text-center">
+            Logging in as: <strong className="text-[#FACC15]">{selectedRole}</strong>
           </p>
         </div>
 
         {error && (
-          <div className="mb-5 p-3.5 bg-red-50 border border-red-200 text-brand-error rounded-xl text-xs flex items-start gap-2">
+          <div className="mb-5 p-3.5 bg-red-950/60 border border-red-500/40 text-red-400 rounded-xl text-xs flex items-start gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
             <span className="leading-snug">{error}</span>
           </div>
         )}
         {notice && (
-          <div className="mb-5 p-3.5 bg-emerald-50 border border-emerald-200 text-brand-success rounded-xl text-xs">
+          <div className="mb-5 p-3.5 bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 rounded-xl text-xs">
             {notice}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           <div>
-            <label className="block font-bold text-brand-deepNavy mb-1">
-              Email Address
-            </label>
+            <label className="block font-bold text-[#F8FAFC] mb-1">Email Address</label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Mail className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@company.com"
-                className="w-full pl-10 pr-3.5 py-3 rounded-xl border border-brand-border focus:outline-brand-yellow text-sm font-medium"
+                className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#0A0A0A] border border-white/10 text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#FACC15]/60 text-sm font-medium"
               />
             </div>
           </div>
 
           <div>
-            <label className="block font-bold text-brand-deepNavy mb-1">
-              Password
-            </label>
+            <label className="block font-bold text-[#F8FAFC] mb-1">Password</label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showPassword ? "text" : "password"}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
-                className="w-full pl-10 pr-10 py-3 rounded-xl border border-brand-border focus:outline-brand-yellow text-sm font-medium"
+                className="w-full pl-10 pr-10 py-3 rounded-xl bg-[#0A0A0A] border border-white/10 text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#FACC15]/60 text-sm font-medium"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-brand-deepNavy"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#FACC15] transition-colors"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -205,15 +188,20 @@ function LoginForm() {
           </div>
 
           <div className="flex items-center justify-between text-xs pt-1">
-            <label className="flex items-center gap-1.5 text-brand-textSecondary cursor-pointer">
-              <input type="checkbox" className="accent-brand-yellow" defaultChecked />
+            <label className="flex items-center gap-1.5 text-[#94A3B8] cursor-pointer">
+              <input type="checkbox" className="accent-[#FACC15]" defaultChecked />
               <span>Remember me</span>
             </label>
             <div className="flex items-center gap-3">
-              <button type="button" disabled={resending} onClick={handleResendVerification} className="text-brand-corpBlue font-semibold hover:underline disabled:opacity-50">
+              <button
+                type="button"
+                disabled={resending}
+                onClick={handleResendVerification}
+                className="text-[#FACC15] font-semibold hover:underline disabled:opacity-50"
+              >
                 {resending ? "Sending..." : "Resend verification"}
               </button>
-              <Link href="/forgot-password" className="text-brand-corpBlue font-semibold hover:underline">
+              <Link href="/forgot-password" className="text-[#FACC15] font-semibold hover:underline">
                 Forgot password?
               </Link>
             </div>
@@ -222,18 +210,24 @@ function LoginForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-brand-yellow hover:bg-brand-yellowHover text-brand-deepNavy font-extrabold text-sm rounded-xl shadow-xs transition-all active:scale-98 flex items-center justify-center gap-2 mt-2"
+            className="w-full py-3 bg-[#FACC15] hover:bg-[#FFD700] text-[#030308] font-extrabold text-sm rounded-xl shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 mt-2 disabled:opacity-60"
           >
             <span>{loading ? "Verifying Credentials..." : `Login as ${selectedRole}`}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
 
-        <div className="mt-6 pt-5 border-t border-brand-border text-center text-xs text-brand-textSecondary">
+        <div className="mt-6 pt-5 border-t border-white/10 text-center text-xs text-[#94A3B8]">
           Don&apos;t have an account yet?{" "}
-          <Link href="/register" className="font-bold text-brand-deepNavy hover:underline">
+          <Link href="/register" className="font-bold text-[#FACC15] hover:underline">
             Register Here
           </Link>
+        </div>
+
+        {/* Security badge */}
+        <div className="mt-4 flex items-center justify-center gap-1.5 text-[10px] text-[#94A3B8]/60">
+          <Shield className="w-3 h-3" />
+          <span>256-bit SSL encrypted · JWT secured session</span>
         </div>
       </div>
     </div>
@@ -242,7 +236,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="p-12 text-center">Loading authentication...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-[#030308] flex items-center justify-center text-[#94A3B8] text-sm">Loading authentication...</div>}>
       <LoginForm />
     </Suspense>
   );

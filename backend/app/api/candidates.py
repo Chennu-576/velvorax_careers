@@ -256,11 +256,16 @@ async def download_resume(
         if not authorized:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this resume.")
 
-    # If Vercel blob URL
+    # 1. If Supabase Storage signed URL is generated, redirect to secure signed URL
+    signed_url = await StorageService.get_download_signed_url(resume, expires_in=3600)
+    if signed_url:
+        return RedirectResponse(url=signed_url)
+
+    # 2. If Vercel blob URL
     if resume.blob_url and resume.blob_url.startswith("http"):
         return RedirectResponse(url=resume.blob_url)
 
-    # Local secure storage file
+    # 3. Local secure storage fallback file
     local_path = os.path.join(os.getcwd(), resume.blob_url.lstrip("/"))
     if not os.path.exists(local_path):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume file not found on disk.")

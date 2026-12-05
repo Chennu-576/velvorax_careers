@@ -1,8 +1,10 @@
 from typing import Optional, List
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 class InvoiceItemSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     description: str
     quantity: int = 1
     unit_price: float
@@ -50,8 +52,8 @@ class InvoiceResponse(BaseModel):
     paid_at: Optional[datetime] = None
     notes: Optional[str] = None
     created_at: datetime
-    items: List[InvoiceItemSchema] = []
-    payments: List[PaymentResponse] = []
+    items: List[InvoiceItemSchema] = Field(default_factory=list)
+    payments: List[PaymentResponse] = Field(default_factory=list)
 
     class Config:
         from_attributes = True

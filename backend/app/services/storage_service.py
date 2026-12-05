@@ -2,7 +2,7 @@ import io
 import os
 import uuid
 from datetime import datetime, timezone
-from typing import Tuple
+from typing import Tuple, Optional
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -125,11 +125,11 @@ class StorageService:
                 detail="Empty file uploaded. Please upload a valid resume."
             )
 
-        # 2. Strict size check (2 MB ceiling)
+        # 2. Strict size check (1 MB ceiling per production ATS requirements)
         if file_size > settings.MAX_RESUME_SIZE_BYTES:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=f"File exceeds maximum allowed size of 2 MB (received {file_size / (1024 * 1024):.2f} MB)."
+                detail=f"File exceeds maximum allowed size of 1 MB (received {file_size / (1024 * 1024):.2f} MB). Please optimize resume to 300–400 KB."
             )
 
         # 3. Check cumulative storage quota (950 MB ceiling)
@@ -150,11 +150,36 @@ class StorageService:
         now = datetime.now(timezone.utc)
         ext = os.path.splitext(original_filename)[1].lower()
         unique_id = str(uuid.uuid4())
-        blob_pathname = f"resumes/{now.year}/{now.month:02d}/{unique_id}{ext}"
+        blob_pathname = f"resumes/{candidate_id}/{now.year}/{now.month:02d}/{unique_id}{ext}"
 
-        # 7. Upload to Vercel Blob (or local storage fallback if token not configured)
+        # 7. Upload to Supabase Storage (preferred), Vercel Blob, or local fallback
         blob_url = None
-        if settings.BLOB_READ_WRITE_TOKEN:
+        supabase_uploaded = False
+
+        if settings.SUPABASE_URL and (settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY):
+            auth_key = settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY
+            try:
+                import requests
+                # Supabase Storage Upload API
+                bucket = settings.SUPABASE_STORAGE_BUCKET
+                upload_endpoint = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{bucket}/{blob_pathname}"
+                headers = {
+                    "Authorization": f"Bearer {auth_key}",
+                    "apikey": auth_key,
+                    "Content-Type": mime_type,
+                    "x-upsert": "true"
+                }
+                res = requests.post(upload_endpoint, headers=headers, data=file_bytes, timeout=30)
+                if res.status_code in (200, 201):
+                    blob_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/authenticated/{bucket}/{blob_pathname}"
+                    supabase_uploaded = True
+                else:
+                    # Fallback to local or blob if storage bucket not yet created
+                    pass
+            except Exception:
+                pass
+
+        if not blob_url and settings.BLOB_READ_WRITE_TOKEN:
             try:
                 import requests
                 # Vercel Blob Put API
@@ -168,19 +193,10 @@ class StorageService:
                 if res.status_code in (200, 201):
                     blob_data = res.json()
                     blob_url = blob_data.get("url")
-                else:
-                    raise HTTPException(
-                        status_code=status.HTTP_502_BAD_GATEWAY,
-                        detail=f"Vercel Blob upload failed with status {res.status_code}: {res.text}"
-                    )
-            except HTTPException:
-                raise
-            except Exception as e:
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=f"Failed to communicate with Vercel Blob storage: {str(e)}"
-                )
-        else:
+            except Exception:
+                pass
+
+        if not blob_url:
             # Local secure fallback directory
             local_dir = os.path.join(os.getcwd(), "uploads", f"{now.year}", f"{now.month:02d}")
             os.makedirs(local_dir, exist_ok=True)
@@ -195,7 +211,7 @@ class StorageService:
         )
         is_first = len(existing_resumes.scalars().all()) == 0
 
-        # 9. Save metadata in DB
+        # 9. Save metadata in DB with rollback cleanup
         resume = Resume(
             candidate_id=candidate_id,
             original_filename=original_filename,
@@ -206,10 +222,55 @@ class StorageService:
             is_default=is_first,
             is_scanned_safe=True
         )
-        db.add(resume)
-        await db.commit()
-        await db.refresh(resume)
-        return resume
+        try:
+            db.add(resume)
+            await db.commit()
+            await db.refresh(resume)
+            return resume
+        except Exception as e:
+            await db.rollback()
+            # Clean up uploaded storage artifact on DB failure
+            if supabase_uploaded and settings.SUPABASE_URL:
+                try:
+                    import requests
+                    bucket = settings.SUPABASE_STORAGE_BUCKET
+                    auth_key = settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY
+                    del_endpoint = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{bucket}/{blob_pathname}"
+                    requests.delete(del_endpoint, headers={"Authorization": f"Bearer {auth_key}", "apikey": auth_key}, timeout=10)
+                except Exception:
+                    pass
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to record resume metadata: {str(e)}"
+            )
+
+    @staticmethod
+    async def get_download_signed_url(resume: Resume, expires_in: int = 3600) -> Optional[str]:
+        """
+        Generates a short-lived signed URL for private Supabase Storage object.
+        """
+        if settings.SUPABASE_URL and (settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY):
+            try:
+                import requests
+                auth_key = settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY
+                bucket = settings.SUPABASE_STORAGE_BUCKET
+                sign_endpoint = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/sign/{bucket}/{resume.blob_pathname}"
+                headers = {
+                    "Authorization": f"Bearer {auth_key}",
+                    "apikey": auth_key,
+                    "Content-Type": "application/json"
+                }
+                res = requests.post(sign_endpoint, headers=headers, json={"expiresIn": expires_in}, timeout=15)
+                if res.status_code == 200:
+                    data = res.json()
+                    signed_path = data.get("signedURL")
+                    if signed_path:
+                        if signed_path.startswith("http"):
+                            return signed_path
+                        return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1{signed_path}"
+            except Exception:
+                pass
+        return None
 
     @staticmethod
     async def delete_resume(resume_id: int, candidate_id: int, db: AsyncSession) -> bool:
@@ -222,22 +283,31 @@ class StorageService:
         if not resume:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume record not found.")
 
-        # 1. Delete from Vercel Blob if token available
-        if settings.BLOB_READ_WRITE_TOKEN and resume.blob_url:
+        # 1. Delete from Supabase Storage if present
+        if settings.SUPABASE_URL and (settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY):
+            try:
+                import requests
+                auth_key = settings.SUPABASE_SERVICE_ROLE_KEY or settings.SUPABASE_ANON_KEY
+                bucket = settings.SUPABASE_STORAGE_BUCKET
+                del_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{bucket}/{resume.blob_pathname}"
+                requests.delete(del_url, headers={"Authorization": f"Bearer {auth_key}", "apikey": auth_key}, timeout=10)
+            except Exception:
+                pass
+
+        # 2. Delete from Vercel Blob if token available
+        if settings.BLOB_READ_WRITE_TOKEN and resume.blob_url and "vercel-storage" in resume.blob_url:
             try:
                 import requests
                 headers = {
                     "Authorization": f"Bearer {settings.BLOB_READ_WRITE_TOKEN}",
                     "x-api-version": "7"
                 }
-                # Vercel Blob Delete API
                 del_url = "https://blob.vercel-storage.com/delete"
                 requests.post(del_url, json={"urls": [resume.blob_url]}, headers=headers, timeout=15)
-            except Exception as e:
-                # Log but continue to ensure database cleanliness
+            except Exception:
                 pass
 
-        # 2. Delete from DB
+        # 3. Delete from DB
         await db.delete(resume)
         await db.commit()
         return True

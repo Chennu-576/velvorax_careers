@@ -1,7 +1,10 @@
 from typing import Optional, List, Any
 from datetime import datetime, timezone
+import os
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy import select, and_, desc
+from fastapi.responses import FileResponse
+from sqlalchemy import select, and_, desc, func
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +16,7 @@ from app.core.permissions import (
 )
 from app.models.user import User, Notification
 from app.models.candidate import CandidateProfile, Resume
+from app.models.commerce_payment import CandidateCreditLedger
 from app.models.company import Company, RecruiterProfile
 from app.models.job import Job
 from app.models.application import Application, ApplicationStatusHistory, RecruiterNote, Interview
@@ -26,8 +30,12 @@ from app.schemas.application import (
 )
 from app.schemas.job import JobResponse
 from app.schemas.candidate import ResumeResponse
+from app.core.config import settings
+from app.services.storage_service import StorageService
+from app.services.email_service import EmailService
 
 router = APIRouter(tags=["Applications & ATS"])
+logger = logging.getLogger(__name__)
 
 @router.get("/notifications")
 async def list_notifications(
@@ -76,7 +84,11 @@ async def submit_application(
     db: AsyncSession = Depends(get_db)
 ) -> Any:
     # 1. Fetch Candidate Profile
-    prof_stmt = select(CandidateProfile).where(CandidateProfile.user_id == current_user.id)
+    prof_stmt = (
+        select(CandidateProfile)
+        .where(CandidateProfile.user_id == current_user.id)
+        .with_for_update()
+    )
     candidate_profile = (await db.execute(prof_stmt)).scalar_one_or_none()
     if not candidate_profile:
         raise HTTPException(
@@ -96,6 +108,11 @@ async def submit_application(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Job is either not published or does not exist."
         )
+    if job.application_deadline and job.application_deadline <= datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="The application deadline for this job has passed.",
+        )
 
     # 3. Duplicate Application Prevention (Section 16 requirement)
     dup_stmt = select(Application).where(
@@ -107,6 +124,17 @@ async def submit_application(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="You have already applied for this job position."
+        )
+
+    available_credits = await db.scalar(
+        select(func.coalesce(func.sum(CandidateCreditLedger.credits_delta), 0)).where(
+            CandidateCreditLedger.candidate_id == candidate_profile.id
+        )
+    )
+    if (available_credits or 0) < 1:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail="No application credits remain. Purchase a ₹10 pack to receive 3 application credits.",
         )
 
     # 4. Resolve Resume
@@ -144,6 +172,15 @@ async def submit_application(
     )
     db.add(application)
     await db.flush()
+
+    db.add(
+        CandidateCreditLedger(
+            candidate_id=candidate_profile.id,
+            application_id=application.id,
+            entry_type="APPLICATION",
+            credits_delta=-1,
+        )
+    )
 
     # 6. Status History Record
     history = ApplicationStatusHistory(
@@ -195,7 +232,26 @@ async def submit_application(
         )
     )
     full_app = (await db.execute(full_stmt)).scalar_one()
-    return ApplicationResponse.model_validate(full_app)
+    response = ApplicationResponse.model_validate(full_app)
+
+    # The application and related records are committed before attempting delivery.
+    # Email failure is logged without exposing recipient details or affecting the API response.
+    candidate_name = (current_user.full_name or "").strip() or "Applicant"
+    company_name = (job.company.name if job.company and job.company.name else "VELVORAX Software Solutions")
+    try:
+        await EmailService.send_application_confirmation_email(
+            candidate_email=current_user.email,
+            candidate_name=candidate_name,
+            job_title=job.title,
+            company_name=company_name,
+        )
+    except Exception as error:
+        logger.warning(
+            "Application confirmation email delivery failed (%s).",
+            type(error).__name__,
+        )
+
+    return response
 
 @router.get("/applications/my", response_model=List[ApplicationResponse])
 async def get_my_applications(
@@ -227,10 +283,13 @@ async def get_my_applications(
 async def get_recruiter_applications(
     job_id: Optional[int] = Query(None),
     status_filter: Optional[str] = Query(None),
+    include_archived: bool = Query(False),
     current_user: User = Depends(require_approved_recruiter),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
     conditions = []
+    if not include_archived:
+        conditions.append(Job.status != "ARCHIVED")
 
     if current_user.role == "RECRUITER":
         rec_stmt = select(RecruiterProfile).where(RecruiterProfile.user_id == current_user.id)
@@ -279,6 +338,61 @@ async def get_recruiter_applications(
         response_items.append(app_resp)
 
     return response_items
+
+
+@router.get("/recruiter/applications/{application_id}/resume")
+async def get_recruiter_application_resume(
+    application_id: int,
+    current_user: User = Depends(require_approved_recruiter),
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """Return a short-lived resume URL, scoped to an application the recruiter can access."""
+    stmt = (
+    select(Application)
+    .join(Application.job)
+    .where(Application.id == application_id)
+    .options(
+        selectinload(Application.job),
+        selectinload(Application.resume),
+           )
+    )
+    application = (await db.execute(stmt)).scalar_one_or_none()
+    if not application:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
+
+    if current_user.role == "RECRUITER":
+        profile = (
+            await db.execute(select(RecruiterProfile).where(RecruiterProfile.user_id == current_user.id))
+        ).scalar_one_or_none()
+        if not profile or profile.company_id != application.job.company_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this application.")
+
+    resume = application.resume
+    if not resume:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This application has no attached resume.")
+
+    # Historical Vercel Blob records remain supported.
+    if resume.blob_url and "vercel-storage.com" in resume.blob_url:
+        return {"url": resume.blob_url}
+
+    if settings.SUPABASE_URL:
+        signed_url = await StorageService.get_download_signed_url(resume, expires_in=300)
+        if signed_url:
+            return {"url": signed_url}
+        # Do not fall back to the private authenticated object URL.
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Could not create a secure resume link.")
+
+    # Local storage fallback for records created before object storage was configured.
+    relative_path = (resume.blob_url or "").lstrip("/\\")
+    upload_root = os.path.abspath(os.path.join(os.getcwd(), "uploads"))
+    local_path = os.path.abspath(os.path.join(os.getcwd(), relative_path))
+    if os.path.commonpath([upload_root, local_path]) != upload_root or not os.path.isfile(local_path):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume file not found.")
+    return FileResponse(
+        path=local_path,
+        media_type=resume.mime_type or "application/octet-stream",
+        filename=resume.original_filename,
+    )
 
 @router.patch("/applications/{application_id}/status")
 async def update_application_status(

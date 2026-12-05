@@ -14,12 +14,20 @@ class CandidateProfile(Base):
     headline: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     
-    # Location
+    # Location text snapshots (preserved for backward compatibility & direct display)
     country: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     state: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     city: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     pin_code: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    
+    # Normalized Geographic Foreign Keys
+    country_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("countries.id", ondelete="SET NULL"), nullable=True, index=True)
+    state_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("states_provinces.id", ondelete="SET NULL"), nullable=True, index=True)
+    district_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("districts.id", ondelete="SET NULL"), nullable=True, index=True)
+    city_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("cities_towns.id", ondelete="SET NULL"), nullable=True, index=True)
+    mandal_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("mandals_tehsils.id", ondelete="SET NULL"), nullable=True, index=True)
+    postal_code_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("postal_codes.id", ondelete="SET NULL"), nullable=True, index=True)
     
     # Preferences & Details
     preferred_location: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)

@@ -8,6 +8,7 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, autoincrement=True)
+    supabase_uid: Mapped[Optional[str]] = mapped_column(String(36), unique=True, index=True, nullable=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -28,7 +29,13 @@ class User(Base):
 
     # Relationships
     candidate_profile = relationship("CandidateProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
-    recruiter_profile = relationship("RecruiterProfile", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    recruiter_profile = relationship(
+        "RecruiterProfile",
+        foreign_keys="[RecruiterProfile.user_id]",
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
     audit_logs = relationship("AuditLog", back_populates="user")
     notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan")
     email_tokens = relationship("EmailVerificationToken", back_populates="user", cascade="all, delete-orphan")

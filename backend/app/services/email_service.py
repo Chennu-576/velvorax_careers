@@ -1,12 +1,12 @@
 import secrets
 import hashlib
+from html import escape
 import smtplib
 import logging
 import asyncio
 from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
-import httpx
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -213,44 +213,90 @@ class EmailService:
         return await EmailService._send_email(recruiter_email, subject, body)
 
     @staticmethod
-    async def _send_email(to_email: str, subject: str, body: str) -> bool:
-        if settings.EMAIL_PROVIDER == "resend":
-            return await EmailService._send_resend(to_email, subject, body)
-        return await EmailService._send_smtp(to_email, subject, body)
+    async def send_application_confirmation_email(
+        candidate_email: str,
+        candidate_name: str,
+        job_title: str,
+        company_name: str,
+    ) -> bool:
+        candidate_name = candidate_name.strip() or "Applicant"
+        subject = (
+            f"Application Received: {job_title} at {company_name}"
+            .replace("\r", " ")
+            .replace("\n", " ")
+        )
+        body = (
+            f"Dear {candidate_name},\n\n"
+            f"Thank you for applying for the {job_title} position at {company_name}!\n\n"
+            "We have successfully received your application, and it is currently under review by our HR team.\n\n"
+            "If your profile matches our requirements, we will contact you regarding the next steps.\n\n"
+            f"Thank you for your interest in joining {company_name}.\n\n"
+            "Best regards,\n\n"
+            f"HR Team\n{company_name}"
+        )
+
+        safe_candidate = escape(candidate_name, quote=True)
+        safe_job = escape(job_title, quote=True)
+        safe_company = escape(company_name, quote=True)
+        html_body = f"""<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+      @media only screen and (max-width: 600px) {{
+        .email-shell {{ width: 100% !important; }}
+        .email-content {{ padding: 24px 20px !important; }}
+      }}
+    </style>
+  </head>
+  <body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f3f4f6;padding:24px 12px;">
+      <tr><td align="center">
+        <table role="presentation" class="email-shell" width="600" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;">
+          <tr><td style="background:#111827;padding:20px 28px;color:#facc15;font-size:18px;font-weight:bold;">VELVORAX Careers</td></tr>
+          <tr><td class="email-content" style="padding:32px 36px;font-size:15px;line-height:1.65;">
+            <p style="margin:0 0 18px;">Dear {safe_candidate},</p>
+            <p style="margin:0 0 18px;">Thank you for applying for the <strong>{safe_job}</strong> position at <strong>{safe_company}</strong>!</p>
+            <p style="margin:0 0 18px;">We have successfully received your application, and it is currently under review by our HR team.</p>
+            <p style="margin:0 0 18px;">If your profile matches our requirements, we will contact you regarding the next steps.</p>
+            <p style="margin:0 0 24px;">Thank you for your interest in joining <strong>{safe_company}</strong>.</p>
+            <p style="margin:0;">Best regards,<br><strong>HR Team</strong><br>{safe_company}</p>
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>"""
+        return await EmailService._send_email(
+            candidate_email,
+            subject,
+            body,
+            html_body=html_body,
+        )
 
     @staticmethod
-    async def _send_resend(to_email: str, subject: str, body: str) -> bool:
-        if not settings.RESEND_API_KEY:
-            logger.warning("Email delivery failed: RESEND_API_KEY is not configured.")
-            return False
-
-        try:
-            async with httpx.AsyncClient(timeout=15) as client:
-                response = await client.post(
-                    "https://api.resend.com/emails",
-                    headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
-                    json={
-                        "from": settings.EMAIL_FROM,
-                        "to": [to_email],
-                        "subject": subject,
-                        "text": body,
-                    },
-                )
-            if response.is_success:
-                logger.info("Email delivery succeeded via Resend.")
-                return True
-
-            logger.error("Email delivery failed via Resend (HTTP %s).", response.status_code)
-            return False
-        except httpx.HTTPError as error:
-            logger.error(
-                "Email delivery failed via Resend (%s).",
-                type(error).__name__,
-            )
-            return False
+    async def _send_email(
+        to_email: str,
+        subject: str,
+        body: str,
+        html_body: Optional[str] = None,
+    ) -> bool:
+        """
+        Primary email dispatch method.
+        Directly uses Gmail SMTP with App Password authentication.
+        """
+        if html_body is None:
+            return await EmailService._send_smtp(to_email, subject, body)
+        return await EmailService._send_smtp(to_email, subject, body, html_body=html_body)
 
     @staticmethod
-    async def _send_smtp(to_email: str, subject: str, body: str) -> bool:
+    async def _send_smtp(
+        to_email: str,
+        subject: str,
+        body: str,
+        html_body: Optional[str] = None,
+    ) -> bool:
         if not settings.SMTP_HOST:
             logger.warning("Email delivery failed: SMTP_HOST is not configured.")
             return False
@@ -261,6 +307,8 @@ class EmailService:
             message["From"] = settings.EMAIL_FROM
             message["To"] = to_email
             message.set_content(body)
+            if html_body:
+                message.add_alternative(html_body, subtype="html")
 
             def dispatch() -> None:
                 if settings.SMTP_USE_SSL:

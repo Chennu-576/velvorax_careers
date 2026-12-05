@@ -11,7 +11,6 @@ from app.models.taxonomy import JobCategory, JobSubcategory
 from app.models.location import Country, StateProvince, District, MandalTehsil, CityTown, PostalCode
 from app.models.job import Job, JobSkill
 from app.models.training import TrainingProgram
-from app.models.finance import Invoice, InvoiceItem, Payment
 from app.models.cms import CMSContent, PlatformSetting
 
 async def seed_database():
@@ -521,42 +520,6 @@ async def seed_database():
             currency="INR",
             available_seats=40,
             is_published=True
-        ))
-
-        # 4. Sample Invoice
-        inv = Invoice(
-            invoice_number="INV-2026-VEL001",
-            company_id=velvorax_co.id,
-            customer_name="TechCorp India Pvt Ltd",
-            customer_email="billing@techcorp.in",
-            billing_address="Hitec City, Madhapur, Hyderabad - 500081",
-            currency="INR",
-            subtotal=50000.0,
-            tax_amount=9000.0,
-            total_amount=59000.0,
-            status="PAID",
-            issued_at=datetime.now(timezone.utc),
-            paid_at=datetime.now(timezone.utc),
-            notes="Enterprise Recruitment Partner Package"
-        )
-        db.add(inv)
-        await db.flush()
-
-        db.add(InvoiceItem(
-            invoice_id=inv.id,
-            description="Annual Talent Acquisition & Job Sponsorship Package",
-            quantity=1,
-            unit_price=50000.0,
-            line_total=50000.0
-        ))
-        db.add(Payment(
-            invoice_id=inv.id,
-            transaction_ref="TXN-VELV-2026-9812",
-            payment_provider="Razorpay",
-            amount=59000.0,
-            currency="INR",
-            status="SUCCESSFUL",
-            payment_method="UPI / Corporate NetBanking"
         ))
 
         await db.commit()
