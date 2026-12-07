@@ -33,6 +33,7 @@ from app.schemas.candidate import ResumeResponse
 from app.core.config import settings
 from app.services.storage_service import StorageService
 from app.services.email_service import EmailService
+from app.services.whatsapp_service import enqueue_application_notification
 
 router = APIRouter(tags=["Applications & ATS"])
 logger = logging.getLogger(__name__)
@@ -251,6 +252,22 @@ async def submit_application(
             type(error).__name__,
         )
 
+    # WhatsApp delivery is deliberately out-of-band and cannot affect the submitted application.
+    try:
+        await enqueue_application_notification(
+            db=db,
+            user_id=current_user.id,
+            application_id=application.id,
+            candidate_name=candidate_name,
+            job_title=job.title,
+            company_name=company_name,
+            event_type="APPLICATION_CONFIRMATION",
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        logger.warning("Could not create WhatsApp application notification outbox record.")
+
     return response
 
 @router.get("/applications/my", response_model=List[ApplicationResponse])
@@ -405,7 +422,7 @@ async def update_application_status(
         select(Application)
         .where(Application.id == application_id)
         .options(
-            selectinload(Application.job),
+            selectinload(Application.job).selectinload(Job.company),
             selectinload(Application.candidate).selectinload(CandidateProfile.user)
         )
     )
@@ -452,6 +469,22 @@ async def update_application_status(
         db.add(notif)
 
     await db.commit()
+    if application.candidate and application.candidate.user:
+        try:
+            await enqueue_application_notification(
+                db=db,
+                user_id=application.candidate.user.id,
+                application_id=application.id,
+                candidate_name=application.candidate.user.full_name or "Applicant",
+                job_title=application.job.title,
+                company_name=application.job.company.name if application.job.company else "VELVORAX Careers",
+                event_type="APPLICATION_STATUS_UPDATE",
+                status_value=new_status,
+            )
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            logger.warning("Could not create WhatsApp application status outbox record.")
     return {"message": f"Application status updated to {new_status}."}
 
 @router.post("/interviews", response_model=InterviewResponse, status_code=status.HTTP_201_CREATED)

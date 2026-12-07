@@ -20,6 +20,13 @@ from app.models.training import TrainingProgram, TrainingEnrollment
 from app.models.finance import Invoice, InvoiceItem, Payment
 from app.models.commerce_payment import CommercePayment, CandidateCreditLedger, RazorpayWebhookEvent
 from app.models.cms import CMSContent, Announcement, PlatformSetting
+from app.models.whatsapp import (
+    WhatsAppConsent,
+    WhatsAppNotificationSettings,
+    WhatsAppMessage,
+    WhatsAppOutbox,
+    WhatsAppWebhookEvent,
+)
 
 __all__ = [
     "Base",
@@ -63,4 +70,9 @@ __all__ = [
     "CMSContent",
     "Announcement",
     "PlatformSetting",
+    "WhatsAppConsent",
+    "WhatsAppNotificationSettings",
+    "WhatsAppMessage",
+    "WhatsAppOutbox",
+    "WhatsAppWebhookEvent",
 ]

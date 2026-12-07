@@ -59,6 +59,7 @@ export default function RegisterPage() {
   const [designation, setDesignation] = useState("Talent Acquisition Specialist");
 
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -158,6 +159,7 @@ export default function RegisterPage() {
           country: selectedCountryName || undefined, state: selectedStateName || undefined,
           city: selectedCityName || undefined, pin_code: pinCodeText.trim() || undefined,
           terms_accepted: termsAccepted,
+          whatsapp_consent: whatsappConsent,
         };
         const res = await fetch(`${API_BASE_URL}/auth/register/candidate`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
@@ -376,6 +378,19 @@ export default function RegisterPage() {
 
           {/* Terms */}
           <div className="pt-2">
+            {accountType === "Candidate" && (
+              <label className="mb-3 flex items-start gap-2 text-[#94A3B8] cursor-pointer text-xs">
+                <input
+                  type="checkbox"
+                  checked={whatsappConsent}
+                  onChange={(e) => setWhatsappConsent(e.target.checked)}
+                  className="accent-[#FACC15] mt-0.5"
+                />
+                <span className="leading-relaxed">
+                  I agree to receive optional WhatsApp notifications from VELVORAX Careers about my job applications and application updates. You can opt out anytime from the candidate dashboard.
+                </span>
+              </label>
+            )}
             <label className="flex items-start gap-2 text-[#94A3B8] cursor-pointer text-xs">
               <input type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} className="accent-[#FACC15] mt-0.5" />
               <span className="leading-relaxed">

@@ -18,6 +18,7 @@ class CandidateRegisterRequest(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=100)
     email: EmailStr
     phone: Optional[str] = None
+    whatsapp_consent: bool = False
     password: str = Field(..., min_length=8)
     confirm_password: str
     # Geographic IDs

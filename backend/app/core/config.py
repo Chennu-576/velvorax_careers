@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     SUPERADMIN_EMAIL: str
     SUPERADMIN_PASSWORD: Optional[str] = None
     ENVIRONMENT: str = "development"
-    FRONTEND_URL: str = "https://velvorax-careers.vercel.app"
+    FRONTEND_URL: str = "https://velvorsax-careers.vercel.app"
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: str = "lax"
 
@@ -63,6 +63,48 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_ID: str = ""
     RAZORPAY_KEY_SECRET: str = ""
     RAZORPAY_WEBHOOK_SECRET: str = ""
+
+    # Meta WhatsApp Cloud API (server-side only)
+    WHATSAPP_ENABLED: bool = False
+    META_APP_ID: str = Field(
+        default="",
+        validation_alias=AliasChoices("META_APP_ID", "WHATSAPP_APP_ID"),
+    )
+    META_APP_SECRET: str = Field(
+        default="",
+        validation_alias=AliasChoices("META_APP_SECRET", "WHATSAPP_APP_SECRET"),
+    )
+    META_GRAPH_API_VERSION: str = Field(
+        default="v21.0",
+        validation_alias=AliasChoices("META_GRAPH_API_VERSION", "WHATSAPP_API_VERSION"),
+    )
+    META_PHONE_NUMBER_ID: str = Field(
+        default="",
+        validation_alias=AliasChoices("META_PHONE_NUMBER_ID", "WHATSAPP_PHONE_NUMBER_ID"),
+    )
+    META_WABA_ID: str = Field(
+        default="",
+        validation_alias=AliasChoices("META_WABA_ID", "WHATSAPP_BUSINESS_ACCOUNT_ID"),
+    )
+    META_ACCESS_TOKEN: str = Field(
+        default="",
+        validation_alias=AliasChoices("META_ACCESS_TOKEN", "WHATSAPP_ACCESS_TOKEN"),
+    )
+    META_WEBHOOK_VERIFY_TOKEN: str = Field(
+        default="",
+        validation_alias=AliasChoices("META_WEBHOOK_VERIFY_TOKEN", "WHATSAPP_VERIFY_TOKEN"),
+    )
+    META_WEBHOOK_APP_SECRET: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "META_WEBHOOK_APP_SECRET",
+            "WHATSAPP_WEBHOOK_APP_SECRET",
+        ),
+    )
+    WHATSAPP_APPLICATION_TEMPLATE: str = "application_confirmation"
+    WHATSAPP_STATUS_TEMPLATE: str = "application_status_update"
+    WHATSAPP_TEMPLATE_LANGUAGE: str = "en"
+    WHATSAPP_API_TIMEOUT: int = 15
 
     # CORS
     CORS_ORIGINS: List[str] = [

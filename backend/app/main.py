@@ -1,92 +1,6 @@
-# import os
-# from contextlib import asynccontextmanager
-# from fastapi import FastAPI, Request, status
-# from fastapi.middleware.cors import CORSMiddleware
-# from fastapi.responses import JSONResponse
-# from fastapi.staticfiles import StaticFiles
 
-# from app.core.config import settings
-# from app.core.database import engine, Base
-# from app.api import (
-#     auth,
-#     jobs,
-#     categories,
-#     locations,
-#     applications,
-#     candidates,
-#     recruiters,
-#     employer_requests,
-#     training,
-#     finance,
-#     admin,
-#     cms
-# )
-# # Import models to ensure they register on metadata
-# import app.models
-
-# @asynccontextmanager
-# async def lifespan(app: FastAPI):
-#     # Initialize tables on startup
-#     async with engine.begin() as conn:
-#         await conn.run_sync(Base.metadata.create_all)
-#     yield
-#     # Cleanup
-#     await engine.dispose()
-
-# app = FastAPI(
-#     title=settings.PROJECT_NAME,
-#     version=settings.VERSION,
-#     openapi_url=f"{settings.API_V1_STR}/openapi.json",
-#     docs_url=f"{settings.API_V1_STR}/docs",
-#     redoc_url=f"{settings.API_V1_STR}/redoc",
-#     lifespan=lifespan
-# )
-
-# # CORS Configuration
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=settings.CORS_ORIGINS,
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
-
-# # Private Uploads Directory (Accessible only via authenticated /candidates/resumes/{id}/download endpoint)
-# upload_dir = os.path.join(os.getcwd(), "uploads")
-# os.makedirs(upload_dir, exist_ok=True)
-
-# # Mount Routers under API_V1_STR
-# app.include_router(auth.router, prefix=settings.API_V1_STR)
-# app.include_router(jobs.router, prefix=settings.API_V1_STR)
-# app.include_router(categories.router, prefix=settings.API_V1_STR)
-# app.include_router(locations.router, prefix=settings.API_V1_STR)
-# app.include_router(applications.router, prefix=settings.API_V1_STR)
-# app.include_router(candidates.router, prefix=settings.API_V1_STR)
-# app.include_router(recruiters.router, prefix=settings.API_V1_STR)
-# app.include_router(employer_requests.router, prefix=settings.API_V1_STR)
-# app.include_router(training.router, prefix=settings.API_V1_STR)
-# app.include_router(finance.router, prefix=settings.API_V1_STR)
-# app.include_router(admin.router, prefix=settings.API_V1_STR)
-# app.include_router(cms.router, prefix=settings.API_V1_STR)
-
-# @app.get("/health")
-# async def health_check():
-#     return {
-#         "status": "healthy",
-#         "service": "VELVORAX Careers API",
-#         "version": settings.VERSION
-#     }
-
-# @app.get("/")
-# async def root():
-#     return {
-#         "message": "Welcome to VELVORAX Careers API Ecosystem",
-#         "docs": f"{settings.API_V1_STR}/docs"
-#     }
-
-
-
-
+import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 
@@ -98,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.database import engine
+from app.workers.whatsapp_worker import run_forever as run_whatsapp_worker
 
 from app.api import (
     auth,
@@ -113,6 +28,8 @@ from app.api import (
     payments,
     admin,
     cms,
+    whatsapp,
+    whatsapp_webhooks,
 )
 
 # Import all models to ensure model registration.
@@ -122,6 +39,9 @@ import app.models
 # --------------------------------------------------
 # Application Lifespan
 # --------------------------------------------------
+
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -137,12 +57,35 @@ async def lifespan(app: FastAPI):
 
     print("VELVORAX Careers API starting...")
 
-    yield
+    whatsapp_worker_task = None
+    if (
+        settings.WHATSAPP_ENABLED
+        and settings.META_ACCESS_TOKEN
+        and settings.META_PHONE_NUMBER_ID
+    ):
+        whatsapp_worker_task = asyncio.create_task(
+            run_whatsapp_worker(),
+            name="whatsapp-outbox-worker",
+        )
+        logger.info("WhatsApp outbox worker started.")
+    elif settings.WHATSAPP_ENABLED:
+        logger.error(
+            "WhatsApp is enabled but required sender credentials are missing; "
+            "the outbox worker was not started."
+        )
 
-    # Dispose database connections during shutdown.
-    await engine.dispose()
+    try:
+        yield
+    finally:
+        if whatsapp_worker_task is not None:
+            whatsapp_worker_task.cancel()
+            try:
+                await whatsapp_worker_task
+            except asyncio.CancelledError:
+                pass
 
-    print("VELVORAX Careers API shutting down...")
+        await engine.dispose()
+        print("VELVORAX Careers API shutting down...")
 
 
 # --------------------------------------------------
@@ -199,6 +142,8 @@ app.include_router(finance.router, prefix=settings.API_V1_STR)
 app.include_router(payments.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
 app.include_router(cms.router, prefix=settings.API_V1_STR)
+app.include_router(whatsapp.router, prefix=settings.API_V1_STR)
+app.include_router(whatsapp_webhooks.router, prefix=settings.API_V1_STR)
 
 
 # --------------------------------------------------

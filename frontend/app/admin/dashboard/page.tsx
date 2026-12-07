@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ShieldAlert,
   Users,
@@ -23,6 +23,7 @@ import { API_BASE_URL, formatISTDate, getAuthToken, getAuthUser } from "@/lib/ap
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<any>(null);
   const [stats, setStats] = useState<any>(null);
   const [users, setUsers] = useState<any[]>([]);
@@ -34,10 +35,14 @@ export default function AdminDashboardPage() {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [pendingJobs, setPendingJobs] = useState<any[]>([]);
   const [allJobs, setAllJobs] = useState<any[]>([]);
+  const [whatsappOverview, setWhatsappOverview] = useState<any>(null);
+  const [whatsappConfiguration, setWhatsappConfiguration] = useState<any>(null);
+  const [whatsappMessages, setWhatsappMessages] = useState<any[]>([]);
+  const [whatsappSection, setWhatsappSection] = useState<"overview" | "history" | "configuration">("overview");
   const [actionError, setActionError] = useState<string | null>(null);
   const [loadErrors, setLoadErrors] = useState<string[]>([]);
 
-  const [activeTab, setActiveTab] = useState<"overview" | "recruiters" | "companies" | "moderation" | "users" | "requests" | "finance" | "audit">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "recruiters" | "companies" | "moderation" | "users" | "requests" | "finance" | "audit" | "whatsapp">("overview");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -45,7 +50,7 @@ export default function AdminDashboardPage() {
     const authUser = getAuthUser();
 
     if (!token || !authUser) {
-      router.push("/login?redirect=/admin/dashboard");
+      router.push(`/login?redirect=${encodeURIComponent(pathname)}`);
       return;
     }
 
@@ -57,6 +62,10 @@ export default function AdminDashboardPage() {
     setUser(authUser);
     loadAdminData(token);
   }, []);
+
+  useEffect(() => {
+    if (pathname === "/admin/whatsapp") setActiveTab("whatsapp");
+  }, [pathname]);
 
   const loadAdminData = async (token: string) => {
     setLoading(true);
@@ -95,6 +104,9 @@ export default function AdminDashboardPage() {
         loadSection("audit logs", "/admin/audit-logs", setAuditLogs),
         loadSection("pending jobs", "/admin/jobs/pending", setPendingJobs),
         loadSection("jobs", "/admin/jobs", setAllJobs),
+        loadSection("WhatsApp overview", "/admin/whatsapp/overview", setWhatsappOverview),
+        loadSection("WhatsApp configuration", "/admin/whatsapp/configuration", setWhatsappConfiguration),
+        loadSection("WhatsApp messages", "/admin/whatsapp/messages", setWhatsappMessages),
       ]);
       setLoadErrors(errors.filter((error): error is string => error !== null));
     } finally {
@@ -330,11 +342,20 @@ export default function AdminDashboardPage() {
           { key: "users", label: `Platform Users (${users.length})` },
           { key: "requests", label: `Employer Requests (${employerRequests.length})` },
           { key: "finance", label: `Invoices & Billing (${invoices.length})` },
+          { key: "whatsapp", label: "WhatsApp Management" },
           { key: "audit", label: `Audit Trail (${auditLogs.length})` },
         ].map((tab) => (
           <button
             key={tab.key}
-            onClick={() => setActiveTab(tab.key as any)}
+            onClick={() => {
+              const nextTab = tab.key as typeof activeTab;
+              setActiveTab(nextTab);
+              if (nextTab === "whatsapp" && pathname !== "/admin/whatsapp") {
+                router.push("/admin/whatsapp");
+              } else if (nextTab !== "whatsapp" && pathname === "/admin/whatsapp") {
+                router.push("/admin/dashboard");
+              }
+            }}
             className={`px-4 py-2.5 rounded-xl transition-all whitespace-nowrap ${
               activeTab === tab.key
                 ? "bg-brand-deepNavy text-brand-yellow shadow-xs"
@@ -927,6 +948,119 @@ export default function AdminDashboardPage() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* WHATSAPP MANAGEMENT TAB */}
+      {activeTab === "whatsapp" && (
+        <div className="space-y-6">
+          <div role="tablist" aria-label="WhatsApp management sections" className="flex flex-wrap gap-2 border-b border-brand-border pb-3">
+            {[
+              ["overview", "Overview"],
+              ["history", "Message History"],
+              ["configuration", "Configuration"],
+            ].map(([section, label]) => (
+              <button
+                key={section}
+                type="button"
+                role="tab"
+                aria-selected={whatsappSection === section}
+                onClick={() => setWhatsappSection(section as typeof whatsappSection)}
+                className={`rounded-xl px-4 py-2.5 text-xs font-bold ${
+                  whatsappSection === section
+                    ? "bg-brand-deepNavy text-brand-yellow"
+                    : "text-brand-textSecondary hover:bg-brand-softBg"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {whatsappSection === "overview" && <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              ["Total", whatsappOverview?.total_messages ?? 0],
+              ["Sent", whatsappOverview?.sent ?? 0],
+              ["Delivered", whatsappOverview?.delivered ?? 0],
+              ["Read", whatsappOverview?.read ?? 0],
+              ["Failed", whatsappOverview?.failed ?? 0],
+              ["Pending", whatsappOverview?.pending ?? 0],
+              ["Opted In", whatsappOverview?.opted_in_candidates ?? 0],
+            ].map(([label, value]) => (
+              <div key={label} className="bg-white p-5 rounded-2xl border border-brand-border shadow-xs">
+                <span className="text-xs text-brand-textSecondary font-semibold">{label}</span>
+                <span className="text-2xl font-black text-brand-deepNavy block mt-1">{value}</span>
+              </div>
+            ))}
+          </div>}
+
+          {whatsappSection === "configuration" && <section className="bg-white rounded-3xl border border-brand-border p-5 sm:p-7 shadow-xs">
+            <h3 className="font-bold text-base text-brand-deepNavy mb-4">WhatsApp Configuration Status</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[
+                ["Integration", whatsappConfiguration?.enabled ? "Enabled" : "Disabled"],
+                ["Sender ready", whatsappConfiguration?.send_ready ? "Ready" : "Not ready"],
+                ["Webhook ready", whatsappConfiguration?.webhook_ready ? "Ready" : "Not ready"],
+                ["Phone Number ID", whatsappConfiguration?.phone_number_id_configured ? "Configured" : "Not configured"],
+                ["WABA ID", whatsappConfiguration?.waba_id_configured ? "Configured" : "Not configured"],
+                ["Access Token", whatsappConfiguration?.access_token_configured ? "Configured" : "Not configured"],
+                ["Webhook Token", whatsappConfiguration?.webhook_verify_token_configured ? "Configured" : "Not configured"],
+                ["Graph API", whatsappConfiguration?.graph_api_version || "Not configured"],
+                ["Application Template", whatsappConfiguration?.application_template || "Not configured"],
+                ["Status Template", whatsappConfiguration?.status_template || "Not configured"],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-2xl border border-brand-border bg-brand-softBg p-4">
+                  <p className="text-[11px] font-semibold text-brand-textSecondary">{label}</p>
+                  <p className="mt-1 break-words text-xs font-bold text-brand-deepNavy">{value}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-4 text-[11px] text-brand-textSecondary">
+              Sensitive credentials are not displayed. Configure them through server environment variables.
+            </p>
+          </section>}
+
+          {whatsappSection === "history" && <section className="bg-white rounded-3xl border border-brand-border p-5 sm:p-7 shadow-xs">
+            <h3 className="font-bold text-base text-brand-deepNavy mb-4">Recent WhatsApp Messages</h3>
+            {whatsappMessages.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-brand-border text-brand-textSecondary">
+                      <th className="py-3 pr-4">Candidate</th>
+                      <th className="py-3 pr-4">Phone</th>
+                      <th className="py-3 pr-4">Application</th>
+                      <th className="py-3 pr-4">Template</th>
+                      <th className="py-3 pr-4">Status</th>
+                      <th className="py-3">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {whatsappMessages.map((message) => (
+                      <tr key={message.id} className="border-b border-brand-border last:border-0">
+                        <td className="py-3 pr-4 text-brand-deepNavy">User #{message.candidate_user_id}</td>
+                        <td className="py-3 pr-4 text-brand-textSecondary">{message.phone_number}</td>
+                        <td className="py-3 pr-4 text-brand-deepNavy">{message.application_id ? `#${message.application_id}` : "-"}</td>
+                        <td className="py-3 pr-4 text-brand-textSecondary">{message.template_name}</td>
+                        <td className="py-3 pr-4">
+                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                            message.delivery_status === "failed" ? "bg-red-100 text-red-700" :
+                            message.delivery_status === "delivered" || message.delivery_status === "read" ? "bg-emerald-100 text-emerald-800" :
+                            "bg-amber-100 text-amber-800"
+                          }`}>
+                            {message.delivery_status}
+                          </span>
+                        </td>
+                        <td className="py-3 text-brand-textSecondary">{formatISTDate(message.created_at, true)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="py-8 text-center text-xs text-brand-textSecondary">No WhatsApp messages recorded.</p>
+            )}
+          </section>}
         </div>
       )}
 

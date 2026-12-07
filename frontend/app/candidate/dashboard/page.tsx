@@ -34,7 +34,12 @@ export default function CandidateDashboardPage() {
   const [paymentHistory, setPaymentHistory] = useState<any[]>([]);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [purchasingCredits, setPurchasingCredits] = useState(false);
-  const [activeTab, setActiveTab] = useState<"overview" | "profile" | "resumes" | "applications" | "saved" | "payments">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "profile" | "resumes" | "applications" | "saved" | "payments" | "whatsapp">("overview");
+  const [whatsappSettings, setWhatsappSettings] = useState<any>(null);
+  const [whatsappMessages, setWhatsappMessages] = useState<any[]>([]);
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [whatsappSaving, setWhatsappSaving] = useState(false);
+  const [whatsappMessage, setWhatsappMessage] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -78,13 +83,15 @@ export default function CandidateDashboardPage() {
   const loadAllData = async (token: string) => {
     setLoading(true);
     try {
-      const [profRes, appsRes, savedRes, resumesRes, creditsRes, paymentsRes] = await Promise.all([
+      const [profRes, appsRes, savedRes, resumesRes, creditsRes, paymentsRes, whatsappSettingsRes, whatsappMessagesRes] = await Promise.all([
         fetch(`${API_BASE_URL}/candidates/me`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_BASE_URL}/applications/my`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_BASE_URL}/candidates/me/saved-jobs`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_BASE_URL}/candidates/me/resumes`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_BASE_URL}/payments/candidate/credits`, { headers: { Authorization: `Bearer ${token}` } }),
         fetch(`${API_BASE_URL}/payments/candidate/history`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/whatsapp/settings`, { headers: { Authorization: `Bearer ${token}` } }),
+        fetch(`${API_BASE_URL}/whatsapp/messages`, { headers: { Authorization: `Bearer ${token}` } }),
       ]);
 
       if (profRes.ok) {
@@ -104,6 +111,12 @@ export default function CandidateDashboardPage() {
       if (resumesRes.ok) setResumes(await resumesRes.json());
       if (creditsRes.ok) setCreditSummary(await creditsRes.json());
       if (paymentsRes.ok) setPaymentHistory(await paymentsRes.json());
+      if (whatsappSettingsRes.ok) {
+        const whatsappData = await whatsappSettingsRes.json();
+        setWhatsappSettings(whatsappData);
+        setWhatsappPhone(whatsappData.phone_number || "");
+      }
+      if (whatsappMessagesRes.ok) setWhatsappMessages(await whatsappMessagesRes.json());
     } catch (err) {
       console.error(err);
     } finally {
@@ -237,6 +250,76 @@ export default function CandidateDashboardPage() {
     }
   };
 
+  const saveWhatsappSettings = async (action: "opt-in" | "opt-out" | "update") => {
+    const token = getAuthToken();
+    if (!token) return;
+    setWhatsappSaving(true);
+    setWhatsappMessage(null);
+    try {
+      let response: Response;
+      if (action === "opt-out") {
+        response = await fetch(`${API_BASE_URL}/whatsapp/consent`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } else if (action === "opt-in") {
+        response = await fetch(`${API_BASE_URL}/whatsapp/consent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ phone_number: whatsappPhone, consent_source: "candidate_dashboard" }),
+        });
+      } else {
+        response = await fetch(`${API_BASE_URL}/whatsapp/settings`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            phone_number: whatsappPhone || null,
+            application_confirmation_enabled: whatsappSettings?.application_confirmation_enabled,
+            application_status_updates_enabled: whatsappSettings?.application_status_updates_enabled,
+          }),
+        });
+      }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Could not update WhatsApp settings.");
+
+      const settingsResponse = await fetch(`${API_BASE_URL}/whatsapp/settings`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (settingsResponse.ok) {
+        const settingsData = await settingsResponse.json();
+        setWhatsappSettings(settingsData);
+        setWhatsappPhone(settingsData.phone_number || "");
+      }
+      setWhatsappMessage(action === "opt-out" ? "WhatsApp notifications were disabled." : "WhatsApp preferences updated.");
+    } catch (error) {
+      setWhatsappMessage(error instanceof Error ? error.message : "Could not update WhatsApp preferences.");
+    } finally {
+      setWhatsappSaving(false);
+    }
+  };
+
+  const updateWhatsappCategory = async (field: "application_confirmation_enabled" | "application_status_updates_enabled", value: boolean) => {
+    const token = getAuthToken();
+    if (!token) return;
+    setWhatsappSaving(true);
+    setWhatsappMessage(null);
+    try {
+      const response = await fetch(`${API_BASE_URL}/whatsapp/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ [field]: value }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Could not update preference.");
+      setWhatsappSettings(data);
+      setWhatsappMessage("Notification preference updated.");
+    } catch (error) {
+      setWhatsappMessage(error instanceof Error ? error.message : "Could not update preference.");
+    } finally {
+      setWhatsappSaving(false);
+    }
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingProfile(true);
@@ -354,6 +437,7 @@ export default function CandidateDashboardPage() {
           { key: "applications", label: `My Applications (${totalApps})` },
           { key: "resumes", label: `Resume Vault (${resumes.length})` },
           { key: "payments", label: "Credits & Payments" },
+          { key: "whatsapp", label: "WhatsApp" },
           { key: "profile", label: "Profile & Preferences" },
           { key: "saved", label: `Saved Jobs (${savedJobs.length})` },
         ].map((tab) => (
@@ -573,6 +657,127 @@ export default function CandidateDashboardPage() {
               No applications submitted yet.
             </p>
           )}
+        </div>
+      )}
+
+      {/* WHATSAPP TAB */}
+      {activeTab === "whatsapp" && (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <section className="bg-white rounded-3xl border border-brand-border p-5 sm:p-7 shadow-xs">
+            <h3 className="font-bold text-base text-brand-deepNavy">WhatsApp Notifications</h3>
+            <p className="mt-1 text-xs text-brand-textSecondary">
+              Manage optional application notifications. Use an international number beginning with +.
+            </p>
+
+            {whatsappMessage && (
+              <p className="mt-4 rounded-xl border border-brand-border bg-brand-softBg p-3 text-xs text-brand-deepNavy" role="status">
+                {whatsappMessage}
+              </p>
+            )}
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-brand-deepNavy mb-1">WhatsApp phone number</label>
+                <input
+                  type="tel"
+                  value={whatsappPhone}
+                  onChange={(e) => setWhatsappPhone(e.target.value)}
+                  placeholder="+919876543210"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-brand-border text-xs"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {whatsappSettings?.consent_status ? (
+                  <button
+                    type="button"
+                    disabled={whatsappSaving}
+                    onClick={() => saveWhatsappSettings("opt-out")}
+                    className="rounded-xl border border-brand-border px-4 py-2.5 text-xs font-bold text-brand-deepNavy"
+                  >
+                    Disable WhatsApp
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={whatsappSaving}
+                    onClick={() => saveWhatsappSettings("opt-in")}
+                    className="rounded-xl bg-brand-deepNavy px-4 py-2.5 text-xs font-extrabold text-brand-yellow disabled:opacity-60"
+                  >
+                    {whatsappSaving ? "Saving..." : "Enable WhatsApp"}
+                  </button>
+                )}
+                {whatsappSettings?.consent_status && (
+                  <button
+                    type="button"
+                    disabled={whatsappSaving}
+                    onClick={() => saveWhatsappSettings("update")}
+                    className="rounded-xl border border-brand-border px-4 py-2.5 text-xs font-bold text-brand-deepNavy"
+                  >
+                    Update number
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-3 border-t border-brand-border pt-4">
+                {[
+                  ["application_confirmation_enabled", "Application confirmations", whatsappSettings?.application_confirmation_enabled !== false],
+                  ["application_status_updates_enabled", "Application status updates", whatsappSettings?.application_status_updates_enabled !== false],
+                ].map(([field, label, value]) => (
+                  <label key={String(field)} className="flex items-center justify-between gap-3 rounded-xl border border-brand-border bg-brand-softBg p-3">
+                    <span className="text-xs font-bold text-brand-deepNavy">{String(label)}</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(value)}
+                      disabled={!whatsappSettings?.consent_status || whatsappSaving}
+                      onChange={(e) => updateWhatsappCategory(field as "application_confirmation_enabled" | "application_status_updates_enabled", e.target.checked)}
+                      className="accent-[#FACC15]"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              <p className="text-[11px] text-brand-textSecondary">
+                Status: {whatsappSettings?.consent_status ? "Enabled" : "Disabled"}
+                {whatsappSettings?.last_consent_update ? ` · Updated ${formatISTDate(whatsappSettings.last_consent_update, true)}` : ""}
+              </p>
+            </div>
+          </section>
+
+          <section className="bg-white rounded-3xl border border-brand-border p-5 sm:p-7 shadow-xs">
+            <h3 className="font-bold text-base text-brand-deepNavy">WhatsApp History</h3>
+            {whatsappMessages.length ? (
+              <div className="mt-4 divide-y divide-brand-border">
+                {whatsappMessages.map((message) => (
+                  <article key={message.id} className="py-3.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-brand-deepNavy">
+                          {message.message_type === "application_confirmation" ? "Application confirmation" : "Application status update"}
+                        </p>
+                        <p className="mt-1 text-[11px] text-brand-textSecondary">
+                          {message.sent_at ? formatISTDate(message.sent_at, true) : formatISTDate(message.created_at, true)}
+                        </p>
+                      </div>
+                      <span className={`w-fit rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                        message.delivery_status === "delivered" || message.delivery_status === "read"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : message.delivery_status === "failed"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-amber-100 text-amber-800"
+                      }`}>
+                        {message.delivery_status.charAt(0).toUpperCase() + message.delivery_status.slice(1)}
+                      </span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-5 rounded-2xl border border-brand-border bg-brand-softBg py-8 text-center text-xs text-brand-textSecondary">
+                No WhatsApp notifications yet.
+              </p>
+            )}
+          </section>
         </div>
       )}
 

@@ -14,6 +14,7 @@ from app.models.candidate import CandidateProfile
 from app.models.company import Company, RecruiterProfile
 from app.models.location import Country, StateProvince, District, MandalTehsil, CityTown, PostalCode
 from app.services.email_service import EmailService
+from app.services.whatsapp_service import normalize_e164
 from app.schemas.auth import (
     LoginRequest,
     CandidateRegisterRequest,
@@ -140,6 +141,14 @@ async def register_candidate(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Passwords do not match."
         )
+    whatsapp_phone = None
+    if payload.whatsapp_consent:
+        whatsapp_phone = normalize_e164(payload.phone or "")
+        if not whatsapp_phone:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A valid international phone number is required for WhatsApp consent.",
+            )
 
     # Check duplicate email
     stmt = select(User).where(User.email == payload.email.lower().strip())
@@ -155,13 +164,23 @@ async def register_candidate(
         email=payload.email.lower().strip(),
         hashed_password=get_password_hash(payload.password),
         full_name=payload.full_name.strip(),
-        phone=payload.phone.strip() if payload.phone else None,
+        phone=whatsapp_phone or (payload.phone.strip() if payload.phone else None),
         role="CANDIDATE",
         is_active=True,
         is_verified=False
     )
     db.add(user)
     await db.flush()
+
+    if whatsapp_phone:
+        from app.models.whatsapp import WhatsAppConsent
+        db.add(WhatsAppConsent(
+            user_id=user.id,
+            phone_number=whatsapp_phone,
+            is_opted_in=True,
+            consent_source="registration",
+            consent_timestamp=datetime.now(timezone.utc),
+        ))
 
     # Resolve geographic location hierarchy
     c_name = payload.country
