@@ -1,0 +1,40 @@
+{
+  "generated_date": "2026-12-09",
+  "files": [
+    {
+      "file": "derived/states.csv",
+      "bytes": 3700,
+      "sha256": "ad7268379775e3b0d62455976b0da10ceb376f14f70b6b6e3fad7f434adbdad4"
+    },
+    {
+      "file": "derived/districts.csv",
+      "bytes": 310397,
+      "sha256": "69b27d5ea9f5330dfe6e971a5b71253fc997ddef6402df87bd5c411d2bd86deb"
+    },
+    {
+      "file": "derived/cities.csv",
+      "bytes": 2826047,
+      "sha256": "417bbe55268452f8b5e48e7cce5578bc2c93da5c6eec46fde5457e90e38759f5"
+    },
+    {
+      "file": "derived/mandals.csv",
+      "bytes": 284017,
+      "sha256": "f968084e71728f71a447a7b710913884b5f9557d993141bf64286cd9e2d1ba8d"
+    },
+    {
+      "file": "derived/coverage_summary.json",
+      "bytes": 2561,
+      "sha256": "90eb2b955fa6a0c7467f0f6272c37f1765774bf47860ba9e05080be47df84b70"
+    },
+    {
+      "file": "import_locations.sql",
+      "bytes": 2914986,
+      "sha256": "c25c1a33f70af4e0278bbe73f4b3dd6f5747392c2d97ba6101778d2224aff726"
+    },
+    {
+      "file": "preview_import.sql",
+      "bytes": 2912038,
+      "sha256": "35d036be93eb4a1ca75e004d0f75dba152913c2c41e9094e95921ed249e6acd7"
+    }
+  ]
+}

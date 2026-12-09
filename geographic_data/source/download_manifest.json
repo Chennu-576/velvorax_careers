@@ -1,0 +1,78 @@
+{
+  "source": "GeoNames dump",
+  "retrieved": "2026-12-09",
+  "files": [
+    {
+      "file": "AU.zip",
+      "url": "https://download.geonames.org/export/dump/AU.zip",
+      "bytes": 5745319,
+      "sha256": "ec94cf569a081675263c85a5864004d1369e81353cf5b53bb9758fbc9c72be0e"
+    },
+    {
+      "file": "CA.zip",
+      "url": "https://download.geonames.org/export/dump/CA.zip",
+      "bytes": 8123839,
+      "sha256": "b18b442ab7937ae28c7b0bfbbe70d6a92dc9ef80a76e678408e82add7691a7a9"
+    },
+    {
+      "file": "DE.zip",
+      "url": "https://download.geonames.org/export/dump/DE.zip",
+      "bytes": 7544677,
+      "sha256": "cdae09fc0640089200559eb39acd6c5d19add73630dc739393db89ba5420d2bd"
+    },
+    {
+      "file": "IN.zip",
+      "url": "https://download.geonames.org/export/dump/IN.zip",
+      "bytes": 15755386,
+      "sha256": "74d85913b72505a78e3c07f23eb53d52787d1c52eaef6e739baf3c53a7651458"
+    },
+    {
+      "file": "SG.zip",
+      "url": "https://download.geonames.org/export/dump/SG.zip",
+      "bytes": 69050,
+      "sha256": "fc3d4150b1daa47979c6dfe47a0371b92788177c15c62cb4125f712942516c6b"
+    },
+    {
+      "file": "AE.zip",
+      "url": "https://download.geonames.org/export/dump/AE.zip",
+      "bytes": 345309,
+      "sha256": "2a4a3878205b40663d14e1add17376dab9fc8e86791102b8505045f204f453c8"
+    },
+    {
+      "file": "GB.zip",
+      "url": "https://download.geonames.org/export/dump/GB.zip",
+      "bytes": 3639609,
+      "sha256": "21d372d64d869e28a65f5f848a28af7978f9aab94799cb30de80767c7914a7a4"
+    },
+    {
+      "file": "US.zip",
+      "url": "https://download.geonames.org/export/dump/US.zip",
+      "bytes": 71112476,
+      "sha256": "fb083ea87f6e96841f6ed09b73dcb15893d97b653d14741ef448a2fc71e5bedb"
+    },
+    {
+      "file": "admin1CodesASCII.txt",
+      "url": "https://download.geonames.org/export/dump/admin1CodesASCII.txt",
+      "bytes": 151571,
+      "sha256": "2e4867f5397acb056ea26377601b57af37cb4c81399770225018e9e439e91ad3"
+    },
+    {
+      "file": "admin2Codes.txt",
+      "url": "https://download.geonames.org/export/dump/admin2Codes.txt",
+      "bytes": 2371543,
+      "sha256": "2ba983fe7b9896e3afbc0a7178d3e9a323bb59b6bcde8d85487ce26026a9dc6d"
+    },
+    {
+      "file": "readme.txt",
+      "url": "https://download.geonames.org/export/dump/readme.txt",
+      "bytes": 8843,
+      "sha256": "b1957379b6c1242c700c98ac9a8aa0a09f56c3c0a50ee72175527005f48ef2c5"
+    },
+    {
+      "file": "cities1000.zip",
+      "url": "https://download.geonames.org/export/dump/cities1000.zip",
+      "bytes": 11116758,
+      "sha256": "6d71954daa2f133922369877d63f3b89f556e711e98d988dc8937f4491ef2a0f"
+    }
+  ]
+}

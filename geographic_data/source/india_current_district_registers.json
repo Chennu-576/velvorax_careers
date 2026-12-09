@@ -1,0 +1,51 @@
+{
+  "retrieved_date": "2026-12-09",
+  "sources": {
+    "andhra_pradesh": {
+      "url": "https://aepos.ap.gov.in/smartepos/index.jsp",
+      "source_version": "Government AEPOS district register as retrieved 2026-12-09",
+      "items": [
+        {"code": "745", "name": "Alluri Sitharama Raju"},
+        {"code": "744", "name": "Anakapalli"},
+        {"code": "502", "name": "Ananthapur"},
+        {"code": "753", "name": "Annamayya"},
+        {"code": "750", "name": "Bapatla"},
+        {"code": "503", "name": "Chittoor"},
+        {"code": "747", "name": "Dr B R Ambedkar Konaseema"},
+        {"code": "505", "name": "East Godavari"},
+        {"code": "748", "name": "Eluru"},
+        {"code": "506", "name": "Guntur"},
+        {"code": "504", "name": "Kadapa"},
+        {"code": "746", "name": "Kakinada"},
+        {"code": "510", "name": "Krishna"},
+        {"code": "511", "name": "Kurnool"},
+        {"code": "743", "name": "Manyam"},
+        {"code": "790", "name": "Markapuram"},
+        {"code": "755", "name": "Nandyal"},
+        {"code": "515", "name": "Nellore"},
+        {"code": "749", "name": "Ntr"},
+        {"code": "751", "name": "Palnadu"},
+        {"code": "791", "name": "Polavaram"},
+        {"code": "517", "name": "Prakasam"},
+        {"code": "752", "name": "Sri Balaji"},
+        {"code": "519", "name": "Srikakulam"},
+        {"code": "754", "name": "Sri Satya Sai"},
+        {"code": "520", "name": "Visakhapatnam"},
+        {"code": "521", "name": "Vizianagaram"},
+        {"code": "523", "name": "West Godavari"}
+      ]
+    },
+    "telangana": {
+      "url": "https://www.telangana.gov.in/about/districts/",
+      "source_version": "Current Telangana State Portal district list as retrieved 2026-12-09",
+      "items": [
+        "Adilabad", "Bhadradri Kothagudem", "Hanumakonda", "Hyderabad", "Jagtial", "Jangaon",
+        "Jayashankar Bhupalpally", "Jogulamba Gadwal", "Kamareddy", "Karimnagar", "Khammam",
+        "Kumuram Bheem", "Mahabubabad", "Mahabubnagar", "Mancherial", "Medak", "Medchal-Malkajgiri",
+        "Mulugu", "Nagarkurnool", "Nalgonda", "Narayanpet", "Nirmal", "Nizamabad", "Peddapalli",
+        "Rajanna Sircilla", "Rangareddy", "Sangareddy", "Siddipet", "Suryapet", "Vikarabad",
+        "Wanaparthy", "Warangal", "Yadadri Bhuvanagiri"
+      ]
+    }
+  }
+}

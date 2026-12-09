@@ -1,0 +1,73 @@
+{
+  "retrieved_date": "2026-12-09",
+  "license_summary": "Source-derived records retain the attribution and license terms of the selected source. Dataset rows are not inserted into database source-provenance columns because the existing schema has none.",
+  "sources": [
+    {
+      "name": "GeoNames daily country extracts and admin code tables",
+      "urls": [
+        "https://download.geonames.org/export/dump/AU.zip",
+        "https://download.geonames.org/export/dump/CA.zip",
+        "https://download.geonames.org/export/dump/DE.zip",
+        "https://download.geonames.org/export/dump/IN.zip",
+        "https://download.geonames.org/export/dump/AE.zip",
+        "https://download.geonames.org/export/dump/GB.zip",
+        "https://download.geonames.org/export/dump/US.zip",
+        "https://download.geonames.org/export/dump/admin1CodesASCII.txt",
+        "https://download.geonames.org/export/dump/admin2Codes.txt",
+        "https://download.geonames.org/export/dump/cities1000.zip",
+        "https://download.geonames.org/export/dump/readme.txt"
+      ],
+      "version": "daily extracts downloaded 2026-12-09",
+      "license": "Creative Commons Attribution 4.0; see source/readme.txt",
+      "levels_used": "ADM1; ADM2, except Germany ADM3 for county-level Kreis records; India ADM3 for candidate subdistrict records; cities1000 populated places",
+      "limitations": "GeoNames states it provides data as-is without a warranty of accuracy, timeliness or completeness. Country-specific administrative levels and feature coverage vary. SG has no usable administrative codes in GeoNames, so Singapore uses the government planning hierarchy below. AP/Telangana districts are overridden with current official registers. AP/Telangana ADM3 subdivisions and their cities are excluded pending current official source linkage. City set is cities1000, a thresholded populated-place subset, not every locality."
+    },
+    {
+      "name": "India Local Government Directory (LGD), Ministry of Panchayati Raj",
+      "urls": [
+        "https://data.gov.in/catalog/local-government-directory-lgd",
+        "https://lgdirectory.gov.in/"
+      ],
+      "version": "OGD catalog last updated 2026-11-17; downloadable 2026-10-12 LGD mirror listed 677,673 rows",
+      "license": "Government open-data usage terms need to be verified against the specific export before redistribution",
+      "levels_used": "The linked LGD export could not be downloaded in this runtime. It was not included as source data; GeoNames ADM3 is an incomplete substitute for non-AP/Telangana India subdistrict candidates."
+    },
+    {
+      "name": "Andhra Pradesh AEPOS government district register",
+      "url": "https://aepos.ap.gov.in/smartepos/index.jsp",
+      "version": "Current register retrieved 2026-12-09; 28 listed districts",
+      "license": "Government page; terms for redistribution of the register were not exposed in the retrieved page",
+      "levels_used": "Current district names and government district codes for Andhra Pradesh",
+      "local_snapshot": "source/india_current_district_registers.json",
+      "local_snapshot_sha256": "f882970c5f7dd9a7aa58c6213af05c1fd558bcd53e057a5e737ba67f70204812"
+    },
+    {
+      "name": "Telangana State Portal district register",
+      "url": "https://www.telangana.gov.in/about/districts/",
+      "version": "Current portal list retrieved 2026-12-09; 33 districts",
+      "license": "Government page; terms for redistribution of the register were not exposed in the retrieved page",
+      "levels_used": "Current Telangana district names",
+      "local_snapshot": "source/india_current_district_registers.json",
+      "local_snapshot_sha256": "f882970c5f7dd9a7aa58c6213af05c1fd558bcd53e057a5e737ba67f70204812"
+    },
+    {
+      "name": "Singapore URA / OneMap planning classification",
+      "urls": [
+        "https://www.onemap.gov.sg/apidocs/planningarea",
+        "https://eservice.ura.gov.sg/reis/dataDictionary",
+        "https://www.ura.gov.sg/-/media/Corporate/Planning/Master-Plan/MP25WrittenStatement.pdf"
+      ],
+      "version": "URA Master Plan 2025 planning hierarchy; retrieved 2026-12-09",
+      "license": "OneMap / URA data terms must be followed; the retrieved pages did not establish redistribution terms for a derived name list",
+      "levels_used": "5 planning regions and 55 planning areas",
+      "limitations": "The public OneMap names page and URA classification were accessible as web documents, but the downloadable data.gov.sg file and OneMap API endpoint were not accessible from the runtime. No city-to-planning-area associations are inferred."
+    },
+    {
+      "name": "GTAmap v1.1 global administrative divisions evaluated",
+      "url": "https://gtamapdata.org/download",
+      "version": "v1.1, 2026-09-29, includes 2025 global ADM1 and ADM2; evaluated 2026-12-09",
+      "license": "CC BY 4.0 stated for dataset with per-feature upstream license restrictions; some source features have non-commercial or ODbL restrictions",
+      "levels_used": "Not used: host returned HTTP 403 for data downloads; per-feature license and source lineage could not be inspected, so it was not safe to redistribute/use for commercial platform data."
+    }
+  ]
+}

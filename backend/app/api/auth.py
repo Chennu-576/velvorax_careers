@@ -159,7 +159,157 @@ async def register_candidate(
             detail="Email already exists."
         )
 
-    # Create candidate user
+    # Validate location IDs before creating any user/profile rows.
+    c_name = payload.country
+    s_name = payload.state
+    city_name = payload.city
+    pin_str = payload.pin_code
+
+    country_id = payload.country_id
+    state_id = payload.state_id
+    district_id = payload.district_id
+    city_id = payload.city_id
+    mandal_id = payload.mandal_id
+    postal_code_id = payload.postal_code_id
+    country_obj = None
+    state_obj = None
+    dist_obj = None
+    city_obj = None
+    mandal_obj = None
+
+    if country_id is not None:
+        country_obj = (await db.execute(select(Country).where(Country.id == country_id, Country.is_active.is_(True)))).scalar_one_or_none()
+        if country_obj is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected country is invalid or inactive.")
+        c_name = country_obj.name
+    elif c_name:
+        country_obj = (await db.execute(select(Country).where(Country.name.ilike(c_name.strip()), Country.is_active.is_(True)))).scalar_one_or_none()
+        if country_obj:
+            country_id = country_obj.id
+
+    if state_id is not None:
+        state_obj = (await db.execute(select(StateProvince).where(StateProvince.id == state_id, StateProvince.is_active.is_(True)))).scalar_one_or_none()
+        if state_obj is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected state/province is invalid or inactive.")
+        if country_id is not None and state_obj.country_id != country_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected state does not belong to the selected country.")
+        if country_id is None:
+            country_id = state_obj.country_id
+            country_obj = await db.get(Country, country_id)
+            if country_obj is None or not country_obj.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected state belongs to an invalid or inactive country.")
+            c_name = country_obj.name
+        s_name = state_obj.name
+    elif s_name and country_id:
+        state_obj = (await db.execute(select(StateProvince).where(StateProvince.country_id == country_id, StateProvince.name.ilike(s_name.strip()), StateProvince.is_active.is_(True)))).scalar_one_or_none()
+        if state_obj:
+            state_id = state_obj.id
+
+    if district_id is not None:
+        dist_obj = (await db.execute(select(District).where(District.id == district_id, District.is_active.is_(True)))).scalar_one_or_none()
+        if dist_obj is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected district is invalid or inactive.")
+        if state_id is not None and dist_obj.state_id != state_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected district does not belong to the selected state.")
+        if state_id is None:
+            state_id = dist_obj.state_id
+            state_obj = await db.get(StateProvince, state_id)
+            if state_obj is None or not state_obj.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected district belongs to an invalid or inactive state.")
+            s_name = state_obj.name
+            if country_id is not None and state_obj.country_id != country_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected district does not belong to the selected country.")
+            if country_id is None:
+                country_id = state_obj.country_id
+                country_obj = await db.get(Country, country_id)
+                if country_obj is None or not country_obj.is_active:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected district belongs to an invalid or inactive country.")
+                c_name = country_obj.name
+
+    if mandal_id is not None:
+        mandal_obj = (await db.execute(select(MandalTehsil).where(MandalTehsil.id == mandal_id, MandalTehsil.is_active.is_(True)))).scalar_one_or_none()
+        if mandal_obj is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected local subdivision is invalid or inactive.")
+        if district_id is not None and mandal_obj.district_id != district_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected local subdivision does not belong to the selected district.")
+        if district_id is None:
+            district_id = mandal_obj.district_id
+            dist_obj = await db.get(District, district_id)
+            if dist_obj is None or not dist_obj.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected local subdivision belongs to an invalid or inactive district.")
+        if state_id is None:
+            state_id = dist_obj.state_id
+            state_obj = await db.get(StateProvince, state_id)
+            if state_obj is None or not state_obj.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected local subdivision belongs to an invalid or inactive state.")
+            s_name = state_obj.name
+        if country_id is not None and state_obj and state_obj.country_id != country_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected local subdivision does not belong to the selected country.")
+        if country_id is None and state_obj:
+            country_id = state_obj.country_id
+            country_obj = await db.get(Country, country_id)
+            if country_obj is None or not country_obj.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected local subdivision belongs to an invalid or inactive country.")
+            c_name = country_obj.name
+
+    if city_id is not None:
+        city_obj = (await db.execute(select(CityTown).where(CityTown.id == city_id, CityTown.is_active.is_(True)))).scalar_one_or_none()
+        if city_obj is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected city/town is invalid or inactive.")
+        if state_id is not None and city_obj.state_id != state_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected city does not belong to the selected state.")
+        if state_id is None:
+            state_id = city_obj.state_id
+            state_obj = await db.get(StateProvince, state_id)
+            if state_obj is None or not state_obj.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected city belongs to an invalid or inactive state.")
+            s_name = state_obj.name
+        if district_id is None and city_obj.district_id is not None:
+            district_id = city_obj.district_id
+            dist_obj = await db.get(District, district_id)
+            if dist_obj is None or not dist_obj.is_active or dist_obj.state_id != city_obj.state_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected city belongs to an invalid or inactive district.")
+        if country_id is not None and state_obj and state_obj.country_id != country_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected city does not belong to the selected country.")
+        if country_id is None and state_obj:
+            country_id = state_obj.country_id
+            country_obj = await db.get(Country, country_id)
+            if country_obj is None or not country_obj.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected city belongs to an invalid or inactive country.")
+            c_name = country_obj.name
+        if district_id is not None and city_obj.district_id != district_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected city does not belong to the selected district.")
+        city_name = city_obj.name
+    elif city_name and state_id:
+        city_obj = (await db.execute(select(CityTown).where(CityTown.state_id == state_id, CityTown.name.ilike(city_name.strip()), CityTown.is_active.is_(True)).limit(1))).scalar_one_or_none()
+        if city_obj:
+            city_id = city_obj.id
+
+    if postal_code_id is not None:
+        pin_obj = (await db.execute(select(PostalCode).where(PostalCode.id == postal_code_id))).scalar_one_or_none()
+        if pin_obj is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Selected postal code is invalid.")
+        if pin_obj.city_id is not None:
+            postal_city = await db.get(CityTown, pin_obj.city_id)
+            if postal_city is None or not postal_city.is_active:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Postal code references an invalid or inactive city.")
+            if city_id is not None and pin_obj.city_id != city_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Postal code does not belong to the selected city.")
+            if state_id is not None and postal_city.state_id != state_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Postal code city does not belong to the selected state.")
+            if district_id is not None and postal_city.district_id != district_id:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Postal code city does not belong to the selected district.")
+        if pin_obj.district_id is not None and district_id is not None and pin_obj.district_id != district_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Postal code does not belong to the selected district.")
+        if pin_obj.mandal_id is not None and mandal_id is not None and pin_obj.mandal_id != mandal_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Postal code does not belong to the selected local subdivision.")
+        pin_str = pin_obj.pin_code
+    elif pin_str:
+        pin_obj = (await db.execute(select(PostalCode).where(PostalCode.pin_code == pin_str.strip()).limit(1))).scalar_one_or_none()
+        if pin_obj:
+            postal_code_id = pin_obj.id
+
+    # Create the account only after all supplied location IDs pass hierarchy checks.
     user = User(
         email=payload.email.lower().strip(),
         hashed_password=get_password_hash(payload.password),
@@ -181,88 +331,6 @@ async def register_candidate(
             consent_source="registration",
             consent_timestamp=datetime.now(timezone.utc),
         ))
-
-    # Resolve geographic location hierarchy
-    c_name = payload.country
-    s_name = payload.state
-    city_name = payload.city
-    pin_str = payload.pin_code
-
-    country_id = payload.country_id
-    state_id = payload.state_id
-    district_id = payload.district_id
-    city_id = payload.city_id
-    mandal_id = payload.mandal_id
-    postal_code_id = payload.postal_code_id
-
-    # If country_id provided, look up country
-    if country_id:
-        country_obj = (await db.execute(select(Country).where(Country.id == country_id))).scalar_one_or_none()
-        if country_obj:
-            c_name = country_obj.name
-    elif c_name:
-        country_obj = (await db.execute(select(Country).where(Country.name.ilike(c_name.strip())))).scalar_one_or_none()
-        if country_obj:
-            country_id = country_obj.id
-
-    # If state_id provided, validate and lookup state
-    if state_id:
-        state_obj = (await db.execute(select(StateProvince).where(StateProvince.id == state_id))).scalar_one_or_none()
-        if state_obj:
-            if country_id and state_obj.country_id != country_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Selected state does not belong to the selected country."
-                )
-            s_name = state_obj.name
-    elif s_name and country_id:
-        state_obj = (await db.execute(select(StateProvince).where(StateProvince.country_id == country_id, StateProvince.name.ilike(s_name.strip())))).scalar_one_or_none()
-        if state_obj:
-            state_id = state_obj.id
-
-    # If district_id provided, validate and lookup district
-    if district_id:
-        dist_obj = (await db.execute(select(District).where(District.id == district_id))).scalar_one_or_none()
-        if dist_obj:
-            if state_id and dist_obj.state_id != state_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Selected district does not belong to the selected state."
-                )
-    
-    # If mandal_id provided, validate
-    if mandal_id:
-        mandal_obj = (await db.execute(select(MandalTehsil).where(MandalTehsil.id == mandal_id))).scalar_one_or_none()
-        if mandal_obj and district_id and mandal_obj.district_id != district_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Selected mandal does not belong to the selected district."
-            )
-
-    # If city_id provided, lookup city
-    if city_id:
-        city_obj = (await db.execute(select(CityTown).where(CityTown.id == city_id))).scalar_one_or_none()
-        if city_obj:
-            if state_id and city_obj.state_id != state_id:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Selected city does not belong to the selected state."
-                )
-            city_name = city_obj.name
-    elif city_name and state_id:
-        city_obj = (await db.execute(select(CityTown).where(CityTown.state_id == state_id, CityTown.name.ilike(city_name.strip())))).scalar_one_or_none()
-        if city_obj:
-            city_id = city_obj.id
-
-    # If postal_code_id provided, lookup pin
-    if postal_code_id:
-        pin_obj = (await db.execute(select(PostalCode).where(PostalCode.id == postal_code_id))).scalar_one_or_none()
-        if pin_obj:
-            pin_str = pin_obj.pin_code
-    elif pin_str:
-        pin_obj = (await db.execute(select(PostalCode).where(PostalCode.pin_code == pin_str.strip()))).scalar_one_or_none()
-        if pin_obj:
-            postal_code_id = pin_obj.id
 
     # Create Candidate Profile with foreign keys and snapshot text
     profile = CandidateProfile(

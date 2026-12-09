@@ -62,80 +62,109 @@ export default function RegisterPage() {
   const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  const selectedCountryName = countries.find((c) => c.id === selectedCountryId)?.name || "";
+  const districtLabel = ({
+    India: "District",
+    "United States": "County",
+    Canada: "Census Division / Equivalent",
+    Australia: "Local Government Area / Equivalent",
+    Germany: "District / Independent City",
+    Singapore: "Planning Area",
+    "United Arab Emirates": "Municipality / Administrative Area",
+    "United Kingdom": "County / Local Authority",
+  } as Record<string, string>)[selectedCountryName] || "District / Administrative Area";
 
   useEffect(() => {
     setLoadingCountries(true);
-    fetch(`${API_BASE_URL}/locations/countries`)
-      .then((r) => r.ok ? r.json() : [])
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/locations/countries`, { signal: controller.signal })
+      .then((r) => { if (!r.ok) throw new Error("Country request failed"); return r.json(); })
       .then((data: CountryItem[]) => {
         setCountries(data);
-        const india = data.find((c) => c.name.toLowerCase() === "india");
-        if (india) setSelectedCountryId(india.id);
       })
-      .catch(console.error)
+      .catch((err) => { if (err.name !== "AbortError") setLocationError("Countries could not be loaded. Please refresh and try again."); })
       .finally(() => setLoadingCountries(false));
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
     setStates([]); setSelectedStateId(""); setDistricts([]); setSelectedDistrictId("");
     setCities([]); setSelectedCityId(""); setMandals([]); setSelectedMandalId("");
     setPostalCodes([]); setSelectedPostalCodeId(""); setPinCodeText("");
+    setLoadingStates(false); setLoadingDistricts(false); setLoadingCities(false); setLoadingMandals(false); setLoadingPostalCodes(false);
     if (!selectedCountryId) return;
+    const controller = new AbortController();
     setLoadingStates(true);
-    fetch(`${API_BASE_URL}/locations/states/${selectedCountryId}`)
-      .then((r) => r.ok ? r.json() : [])
+    setLocationError(null);
+    fetch(`${API_BASE_URL}/locations/states/${selectedCountryId}`, { signal: controller.signal })
+      .then((r) => { if (!r.ok) throw new Error("State request failed"); return r.json(); })
       .then((data: StateItem[]) => setStates(data))
-      .catch(console.error)
-      .finally(() => setLoadingStates(false));
+      .catch((err) => { if (err.name !== "AbortError") setLocationError("States could not be loaded. Please try again."); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingStates(false); });
+    return () => controller.abort();
   }, [selectedCountryId]);
 
   useEffect(() => {
     setDistricts([]); setSelectedDistrictId(""); setCities([]); setSelectedCityId("");
     setMandals([]); setSelectedMandalId(""); setPostalCodes([]); setSelectedPostalCodeId(""); setPinCodeText("");
+    setLoadingDistricts(false); setLoadingCities(false); setLoadingMandals(false); setLoadingPostalCodes(false);
     if (!selectedStateId) return;
-    setLoadingDistricts(true); setLoadingCities(true);
-    Promise.all([
-      fetch(`${API_BASE_URL}/locations/districts/${selectedStateId}`),
-      fetch(`${API_BASE_URL}/locations/cities/${selectedStateId}`),
-    ]).then(async ([distRes, cityRes]) => {
+    const controller = new AbortController();
+    setLoadingDistricts(true);
+    setLocationError(null);
+    fetch(`${API_BASE_URL}/locations/districts/${selectedStateId}`, { signal: controller.signal }).then(async (distRes) => {
       if (distRes.ok) setDistricts(await distRes.json());
-      if (cityRes.ok) setCities(await cityRes.json());
-    }).catch(console.error).finally(() => { setLoadingDistricts(false); setLoadingCities(false); });
+      else throw new Error("District request failed");
+    }).catch((err) => { if (err.name !== "AbortError") setLocationError("Districts could not be loaded. Please try again."); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingDistricts(false); });
+    return () => controller.abort();
   }, [selectedStateId]);
 
   useEffect(() => {
-    setMandals([]); setSelectedMandalId(""); setPostalCodes([]); setSelectedPostalCodeId(""); setPinCodeText("");
+    setCities([]); setSelectedCityId(""); setMandals([]); setSelectedMandalId("");
+    setPostalCodes([]); setSelectedPostalCodeId(""); setPinCodeText("");
+    setLoadingCities(false); setLoadingMandals(false); setLoadingPostalCodes(false);
     if (!selectedDistrictId) return;
-    setLoadingMandals(true);
+    const controller = new AbortController();
+    const hasIndiaSubdivisions = selectedCountryName === "India";
+    setLoadingCities(true); setLoadingMandals(hasIndiaSubdivisions);
+    setLocationError(null);
     Promise.all([
-      fetch(`${API_BASE_URL}/locations/mandals/${selectedDistrictId}`),
-      selectedStateId
-        ? fetch(`${API_BASE_URL}/locations/cities/${selectedStateId}?district_id=${selectedDistrictId}`)
+      fetch(`${API_BASE_URL}/locations/cities?district_id=${selectedDistrictId}`, { signal: controller.signal }),
+      hasIndiaSubdivisions
+        ? fetch(`${API_BASE_URL}/locations/mandals?district_id=${selectedDistrictId}`, { signal: controller.signal })
         : Promise.resolve(null),
-    ]).then(async ([mandalRes, cityRes]) => {
-      if (mandalRes.ok) setMandals(await mandalRes.json());
-      if (cityRes && cityRes.ok) {
+    ]).then(async ([cityRes, mandalRes]) => {
+      if (cityRes.ok) {
         const cityData: CityItem[] = await cityRes.json();
-        if (cityData.length > 0) setCities(cityData);
-      }
-    }).catch(console.error).finally(() => setLoadingMandals(false));
-  }, [selectedDistrictId, selectedStateId]);
+        setCities(cityData);
+      } else throw new Error("City request failed");
+      if (mandalRes?.ok) setMandals(await mandalRes.json());
+      else if (mandalRes) throw new Error("Local subdivision request failed");
+      else setMandals([]);
+    }).catch((err) => { if (err.name !== "AbortError") setLocationError("Cities or local areas could not be loaded. Please try again."); })
+      .finally(() => { if (!controller.signal.aborted) { setLoadingCities(false); setLoadingMandals(false); } });
+    return () => controller.abort();
+  }, [selectedDistrictId, selectedStateId, selectedCountryName]);
 
   useEffect(() => {
-    if (!selectedCityId && !selectedDistrictId && !selectedMandalId) { setPostalCodes([]); return; }
+    if (!selectedCityId && !selectedDistrictId && !selectedMandalId) { setPostalCodes([]); setLoadingPostalCodes(false); return; }
+    const controller = new AbortController();
     setLoadingPostalCodes(true);
     const params = new URLSearchParams();
     if (selectedCityId) params.append("city_id", String(selectedCityId));
     if (selectedDistrictId) params.append("district_id", String(selectedDistrictId));
     if (selectedMandalId) params.append("mandal_id", String(selectedMandalId));
-    fetch(`${API_BASE_URL}/locations/postal-codes?${params.toString()}`)
-      .then((r) => r.ok ? r.json() : [])
+    fetch(`${API_BASE_URL}/locations/postal-codes?${params.toString()}`, { signal: controller.signal })
+      .then((r) => { if (!r.ok) throw new Error("Postal code request failed"); return r.json(); })
       .then((data: PostalCodeItem[]) => setPostalCodes(data))
-      .catch(console.error)
-      .finally(() => setLoadingPostalCodes(false));
+      .catch((err) => { if (err.name !== "AbortError") setLocationError("Postal codes could not be loaded. You can still enter one manually."); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingPostalCodes(false); });
+    return () => controller.abort();
   }, [selectedCityId, selectedDistrictId, selectedMandalId]);
 
-  const selectedCountryName = countries.find((c) => c.id === selectedCountryId)?.name || "";
   const selectedStateName = states.find((s) => s.id === selectedStateId)?.name || "";
   const selectedCityName = cities.find((c) => c.id === selectedCityId)?.name || "";
 
@@ -189,8 +218,8 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#030308] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-xl bg-[#0D1016] rounded-3xl border border-white/10 p-8 shadow-2xl">
+    <div className="min-h-screen bg-[#030308] flex items-center justify-center px-3 py-6 sm:px-4 sm:py-12">
+      <div className="w-full max-w-xl min-w-0 bg-[#0D1016] rounded-2xl sm:rounded-3xl border border-white/10 p-4 sm:p-8 shadow-2xl">
         {/* Header */}
         <div className="text-center mb-6">
           <div className="flex justify-center mb-3"><Logo /></div>
@@ -226,6 +255,12 @@ export default function RegisterPage() {
           <div className="mb-5 p-3.5 bg-red-950/60 border border-red-500/40 text-red-400 rounded-xl text-xs flex items-start gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
             <span className="leading-snug">{error}</span>
+          </div>
+        )}
+
+        {accountType === "Candidate" && locationError && (
+          <div role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
+            {locationError}
           </div>
         )}
 
@@ -277,7 +312,7 @@ export default function RegisterPage() {
 
           {/* Candidate Dynamic Location Hierarchy */}
           {accountType === "Candidate" && (
-            <div className="space-y-3.5 p-4 bg-[#0A0A0A] rounded-2xl border border-white/10">
+            <div className="min-w-0 space-y-3.5 p-3 sm:p-4 bg-[#0A0A0A] rounded-2xl border border-white/10">
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#FACC15] uppercase tracking-wider">
                 <MapPin className="w-3.5 h-3.5" />
                 <span>Geographic Location Hierarchy</span>
@@ -296,7 +331,7 @@ export default function RegisterPage() {
                 </div>
                 {/* State */}
                 <div>
-                  <label className={darkLabel}>State / Province *</label>
+                  <label className={darkLabel}>State / Province / Region *</label>
                   <div className="relative">
                     <select value={selectedStateId} onChange={(e) => setSelectedStateId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedCountryId || loadingStates} className={darkSelect}>
                       <option value="">{!selectedCountryId ? "Select Country first" : loadingStates ? "Loading States..." : "Select State"}</option>
@@ -309,7 +344,7 @@ export default function RegisterPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* District */}
                 <div>
-                  <label className={darkLabel}>District <span className="text-[#94A3B8] font-normal">(Optional)</span></label>
+                  <label className={darkLabel}>{districtLabel} *</label>
                   <div className="relative">
                     <select value={selectedDistrictId} onChange={(e) => setSelectedDistrictId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedStateId || loadingDistricts} className={darkSelect}>
                       <option value="">{!selectedStateId ? "Select State first" : loadingDistricts ? "Loading Districts..." : districts.length === 0 ? "No districts listed (optional)" : "Select District"}</option>
@@ -320,10 +355,10 @@ export default function RegisterPage() {
                 </div>
                 {/* City */}
                 <div>
-                  <label className={darkLabel}>City / Town *</label>
+                  <label className={darkLabel}>City / Town / Municipality <span className="text-[#94A3B8] font-normal">(Optional where no sourced city list is available)</span></label>
                   <div className="relative">
-                    <select value={selectedCityId} onChange={(e) => setSelectedCityId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedStateId || loadingCities} className={darkSelect}>
-                      <option value="">{!selectedStateId ? "Select State first" : loadingCities ? "Loading Cities..." : cities.length === 0 ? "No cities found" : "Select City"}</option>
+                    <select value={selectedCityId} onChange={(e) => setSelectedCityId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedDistrictId || loadingCities} className={darkSelect}>
+                      <option value="">{!selectedDistrictId ? "Select District first" : loadingCities ? "Loading Cities..." : cities.length === 0 ? "No cities found" : "Select City"}</option>
                       {cities.map((ct) => <option key={ct.id} value={ct.id}>{ct.name}</option>)}
                     </select>
                     {loadingCities && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
@@ -331,17 +366,19 @@ export default function RegisterPage() {
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Mandal */}
-                <div>
-                  <label className={darkLabel}>Mandal / Tehsil / Taluk <span className="text-[#94A3B8] font-normal">(Optional)</span></label>
-                  <div className="relative">
-                    <select value={selectedMandalId} onChange={(e) => setSelectedMandalId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedDistrictId || loadingMandals} className={darkSelect}>
-                      <option value="">{!selectedDistrictId ? "Select District first" : loadingMandals ? "Loading Mandals..." : mandals.length === 0 ? "No mandals listed" : "Select Mandal"}</option>
-                      {mandals.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                    </select>
-                    {loadingMandals && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                {/* India uses a separate district-scoped mandal/tehsil/taluk list. */}
+                {selectedCountryName === "India" && (
+                  <div>
+                    <label className={darkLabel}>Mandal / Tehsil / Taluk <span className="text-[#94A3B8] font-normal">(Optional)</span></label>
+                    <div className="relative">
+                      <select value={selectedMandalId} onChange={(e) => setSelectedMandalId(e.target.value ? Number(e.target.value) : "")} disabled={!selectedDistrictId || loadingMandals} className={darkSelect}>
+                        <option value="">{!selectedDistrictId ? "Select District first" : loadingMandals ? "Loading Mandals..." : mandals.length === 0 ? "No local subdivisions listed" : "Select Mandal / Tehsil / Taluk"}</option>
+                        {mandals.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select>
+                      {loadingMandals && <Loader2 className="w-3.5 h-3.5 animate-spin absolute right-3 top-3 text-[#94A3B8]" />}
+                    </div>
                   </div>
-                </div>
+                )}
                 {/* Postal Code */}
                 <div>
                   <label className={darkLabel}>Postal Code / PIN Code <span className="text-[#94A3B8] font-normal">(Optional)</span></label>

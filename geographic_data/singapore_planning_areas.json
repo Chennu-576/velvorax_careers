@@ -1,0 +1,17 @@
+{
+  "country_iso2": "SG",
+  "source": "Urban Redevelopment Authority planning classifications; planning-area names from OneMap API documentation",
+  "source_urls": [
+    "https://www.onemap.gov.sg/apidocs/planningarea",
+    "https://eservice.ura.gov.sg/reis/dataDictionary",
+    "https://www.ura.gov.sg/-/media/Corporate/Planning/Master-Plan/MP25WrittenStatement.pdf"
+  ],
+  "retrieved": "2026-12-09",
+  "areas_by_region": {
+    "Central Region": ["Downtown Core", "Orchard", "Marina East", "Marina South", "Museum", "Newton", "Outram", "River Valley", "Rochor", "Singapore River", "Straits View", "Bishan", "Bukit Merah", "Bukit Timah", "Geylang", "Kallang", "Marine Parade", "Novena", "Queenstown", "Southern Islands", "Tanglin", "Toa Payoh"],
+    "East Region": ["Bedok", "Changi", "Changi Bay", "Pasir Ris", "Paya Lebar", "Tampines"],
+    "North-East Region": ["Ang Mo Kio", "Hougang", "North-Eastern Islands", "Punggol", "Seletar", "Sengkang", "Serangoon"],
+    "North Region": ["Central Water Catchment", "Lim Chu Kang", "Mandai", "Sembawang", "Simpang", "Sungei Kadut", "Woodlands", "Yishun"],
+    "West Region": ["Boon Lay", "Bukit Batok", "Bukit Panjang", "Choa Chu Kang", "Clementi", "Jurong East", "Jurong West", "Pioneer", "Tengah", "Tuas", "Western Islands", "Western Water Catchment"]
+  }
+}

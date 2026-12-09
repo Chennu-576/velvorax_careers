@@ -1,0 +1,89 @@
+{
+  "retrieved": "2026-12-09",
+  "countries": [
+    "AE",
+    "AU",
+    "CA",
+    "DE",
+    "GB",
+    "IN",
+    "SG",
+    "US"
+  ],
+  "counts_by_country": {
+    "AE": {
+      "states_provinces": 7,
+      "districts": 28,
+      "cities_towns": 33,
+      "mandals_tehsils": 0
+    },
+    "AU": {
+      "states_provinces": 8,
+      "districts": 540,
+      "cities_towns": 3730,
+      "mandals_tehsils": 0
+    },
+    "CA": {
+      "states_provinces": 13,
+      "districts": 1641,
+      "cities_towns": 2891,
+      "mandals_tehsils": 0
+    },
+    "DE": {
+      "states_provinces": 16,
+      "districts": 400,
+      "cities_towns": 7741,
+      "mandals_tehsils": 0
+    },
+    "GB": {
+      "states_provinces": 4,
+      "districts": 185,
+      "cities_towns": 4640,
+      "mandals_tehsils": 0
+    },
+    "IN": {
+      "states_provinces": 36,
+      "districts": 765,
+      "cities_towns": 6729,
+      "mandals_tehsils": 5633
+    },
+    "SG": {
+      "states_provinces": 5,
+      "districts": 55,
+      "cities_towns": 0,
+      "mandals_tehsils": 0
+    },
+    "US": {
+      "states_provinces": 51,
+      "districts": 3143,
+      "cities_towns": 17283,
+      "mandals_tehsils": 0
+    }
+  },
+  "total_records": {
+    "states_provinces": 140,
+    "districts": 6757,
+    "cities_towns": 43047,
+    "mandals_tehsils": 5633
+  },
+  "integrity_checks": {
+    "normalized_duplicate_states": 0,
+    "normalized_duplicate_districts_under_state": 0,
+    "normalized_duplicate_cities_under_district": 0,
+    "normalized_duplicate_subdivisions_under_district": 0,
+    "orphan_district_state_parents": 0,
+    "orphan_city_or_subdivision_district_parents": 0,
+    "database_integrity_checked": false
+  },
+  "excluded": {
+    "place_without_parent_or_name_length": 449,
+    "place_parent_not_resolved": 36
+  },
+  "notes": [
+    "Singapore has 5 official planning regions and 55 planning areas; no city records were inferred from GeoNames because the dump lacks usable parent codes.",
+    "Cities are GeoNames cities1000 records with resolved ADM1/ADM2 parents; this is a documented populated-place subset, not every settlement.",
+    "India ADM3-derived subdivisions exclude Andhra Pradesh and Telangana because GeoNames' current local boundaries were not verified against the required current LGD/state sources.",
+    "India AP district records come from the AEPOS government register (28); Telangana district names come from its state portal (33).",
+    "No postal code records are included."
+  ]
+}

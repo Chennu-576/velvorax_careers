@@ -1,7 +1,7 @@
 from typing import Optional, List, Any
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Path
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, ConfigDict
 
@@ -10,6 +10,13 @@ from app.models.location import Country, StateProvince, District, MandalTehsil, 
 from app.models.job import Job
 
 router = APIRouter(prefix="/locations", tags=["Geographic Database"])
+
+
+async def _require_active_parent(db: AsyncSession, model: Any, record_id: int, label: str) -> Any:
+    record = (await db.execute(select(model).where(model.id == record_id, model.is_active.is_(True)))).scalar_one_or_none()
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Active {label} not found.")
+    return record
 
 class CountryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -141,15 +148,16 @@ async def get_states_by_country_id(
 
 
 async def _fetch_states(db: AsyncSession, country_id: Optional[int] = None, country_name: Optional[str] = None) -> List[StateResponse]:
-    conditions = [StateProvince.is_active == True]
-    if country_id:
+    conditions = [StateProvince.is_active.is_(True), Country.is_active.is_(True)]
+    if country_id is not None:
+        await _require_active_parent(db, Country, country_id, "country")
         conditions.append(StateProvince.country_id == country_id)
     if country_name:
         conditions.append(Country.name.ilike(f"%{country_name.strip()}%"))
 
-    stmt = select(StateProvince)
-    if country_name:
-        stmt = stmt.join(Country, Country.id == StateProvince.country_id)
+    stmt = select(StateProvince).join(Country, Country.id == StateProvince.country_id)
+    if country_name and not (await db.execute(select(Country.id).where(Country.is_active.is_(True), Country.name.ilike(f"%{country_name.strip()}%")))).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active country not found.")
     stmt = stmt.where(and_(*conditions)).order_by(StateProvince.name.asc())
     states = (await db.execute(stmt)).scalars().all()
     return [StateResponse.model_validate(s) for s in states]
@@ -175,15 +183,16 @@ async def get_districts_by_state_id(
 
 
 async def _fetch_districts(db: AsyncSession, state_id: Optional[int] = None, state_name: Optional[str] = None) -> List[DistrictResponse]:
-    conditions = [District.is_active == True]
-    if state_id:
+    conditions = [District.is_active.is_(True), StateProvince.is_active.is_(True), Country.is_active.is_(True)]
+    if state_id is not None:
+        await _require_active_parent(db, StateProvince, state_id, "state/province")
         conditions.append(District.state_id == state_id)
     if state_name:
         conditions.append(StateProvince.name.ilike(f"%{state_name.strip()}%"))
 
-    stmt = select(District)
-    if state_name:
-        stmt = stmt.join(StateProvince, StateProvince.id == District.state_id)
+    stmt = select(District).join(StateProvince, StateProvince.id == District.state_id).join(Country, Country.id == StateProvince.country_id)
+    if state_name and not (await db.execute(select(StateProvince.id).where(StateProvince.is_active.is_(True), StateProvince.name.ilike(f"%{state_name.strip()}%")))).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active state/province not found.")
     stmt = stmt.where(and_(*conditions)).order_by(District.name.asc())
     districts = (await db.execute(stmt)).scalars().all()
     return [DistrictResponse.model_validate(d) for d in districts]
@@ -209,15 +218,16 @@ async def get_mandals_by_district_id(
 
 
 async def _fetch_mandals(db: AsyncSession, district_id: Optional[int] = None, district_name: Optional[str] = None) -> List[MandalResponse]:
-    conditions = [MandalTehsil.is_active == True]
-    if district_id:
+    conditions = [MandalTehsil.is_active.is_(True), District.is_active.is_(True), StateProvince.is_active.is_(True), Country.is_active.is_(True)]
+    if district_id is not None:
+        await _require_active_parent(db, District, district_id, "district")
         conditions.append(MandalTehsil.district_id == district_id)
     if district_name:
         conditions.append(District.name.ilike(f"%{district_name.strip()}%"))
 
-    stmt = select(MandalTehsil)
-    if district_name:
-        stmt = stmt.join(District, District.id == MandalTehsil.district_id)
+    stmt = select(MandalTehsil).join(District, District.id == MandalTehsil.district_id).join(StateProvince, StateProvince.id == District.state_id).join(Country, Country.id == StateProvince.country_id)
+    if district_name and not (await db.execute(select(District.id).where(District.is_active.is_(True), District.name.ilike(f"%{district_name.strip()}%")))).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active district not found.")
     stmt = stmt.where(and_(*conditions)).order_by(MandalTehsil.name.asc())
     mandals = (await db.execute(stmt)).scalars().all()
     return [MandalResponse.model_validate(m) for m in mandals]
@@ -250,18 +260,26 @@ async def _fetch_cities(
     state_name: Optional[str] = None,
     district_id: Optional[int] = None
 ) -> List[CityResponse]:
-    conditions = [CityTown.is_active == True]
-    if state_id:
+    conditions = [CityTown.is_active.is_(True), StateProvince.is_active.is_(True), Country.is_active.is_(True)]
+    if state_id is not None:
+        await _require_active_parent(db, StateProvince, state_id, "state/province")
         conditions.append(CityTown.state_id == state_id)
     if state_name:
         conditions.append(StateProvince.name.ilike(f"%{state_name.strip()}%"))
 
-    if district_id:
+    if district_id is not None:
+        district = await _require_active_parent(db, District, district_id, "district")
+        if state_id is not None and district.state_id != state_id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="District does not belong to the selected state/province.")
         conditions.append(CityTown.district_id == district_id)
 
-    stmt = select(CityTown)
-    if state_name:
-        stmt = stmt.join(StateProvince, StateProvince.id == CityTown.state_id)
+    stmt = select(CityTown).join(StateProvince, StateProvince.id == CityTown.state_id).join(Country, Country.id == StateProvince.country_id).outerjoin(District, District.id == CityTown.district_id)
+    conditions.append(or_(
+        District.id.is_(None),
+        and_(District.is_active.is_(True), District.state_id == CityTown.state_id),
+    ))
+    if state_name and not (await db.execute(select(StateProvince.id).where(StateProvince.is_active.is_(True), StateProvince.name.ilike(f"%{state_name.strip()}%")))).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active state/province not found.")
     stmt = stmt.where(and_(*conditions)).order_by(CityTown.name.asc())
     cities = (await db.execute(stmt)).scalars().all()
     return [CityResponse.model_validate(c) for c in cities]

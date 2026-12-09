@@ -1,0 +1,141 @@
+﻿country_iso2,source_code,name,source_geoname_id
+AE,01,Abu Dhabi,292969
+AE,02,Ajman,292933
+AE,03,Dubai,292224
+AE,04,Fujairah,292879
+AE,05,Ras Al Khaimah,291075
+AE,06,Sharjah,292673
+AE,07,Umm Al Quwain,290595
+AU,01,Australian Capital Territory,2177478
+AU,02,New South Wales,2155400
+AU,03,Northern Territory,2064513
+AU,04,Queensland,2152274
+AU,05,South Australia,2061327
+AU,06,Tasmania,2147291
+AU,07,Victoria,2145234
+AU,08,Western Australia,2058645
+CA,01,Alberta,5883102
+CA,02,British Columbia,5909050
+CA,03,Manitoba,6065171
+CA,04,New Brunswick,6087430
+CA,05,Newfoundland and Labrador,6354959
+CA,13,Northwest Territories,6091069
+CA,07,Nova Scotia,6091530
+CA,14,Nunavut,6091732
+CA,08,Ontario,6093943
+CA,09,Prince Edward Island,6113358
+CA,10,Quebec,6115047
+CA,11,Saskatchewan,6141242
+CA,12,Yukon,6185811
+DE,01,Baden-Wurttemberg,2953481
+DE,02,Bavaria,2951839
+DE,11,Brandenburg,2945356
+DE,03,Bremen,2944387
+DE,04,Hamburg,2911297
+DE,05,Hesse,2905330
+DE,06,Lower Saxony,2862926
+DE,12,Mecklenburg-Vorpommern,2872567
+DE,07,North Rhine-Westphalia,2861876
+DE,08,Rheinland-Pfalz,2847618
+DE,09,Saarland,2842635
+DE,13,Saxony,2842566
+DE,14,Saxony-Anhalt,2842565
+DE,10,Schleswig-Holstein,2838632
+DE,16,State of Berlin,2950157
+DE,15,Thuringia,2822542
+GB,ENG,England,6269131
+GB,NIR,Northern Ireland,2641364
+GB,SCT,Scotland,2638360
+GB,WLS,Wales,2634895
+IN,01,Andaman and Nicobar Islands,1278647
+IN,02,Andhra Pradesh,1278629
+IN,30,Arunachal Pradesh,1278341
+IN,03,Assam,1278253
+IN,34,Bihar,1275715
+IN,05,Chandigarh,1274744
+IN,37,Chhattisgarh,1444364
+IN,52,Dadra and Nagar Haveli and Daman and Diu,12165662
+IN,07,Delhi,1273293
+IN,33,Goa,1271157
+IN,09,Gujarat,1270770
+IN,10,Haryana,1270260
+IN,11,Himachal Pradesh,1270101
+IN,12,Jammu and Kashmir,1269320
+IN,38,Jharkhand,1444365
+IN,19,Karnataka,1267701
+IN,13,Kerala,1267254
+IN,41,Ladakh,12096464
+IN,14,Lakshadweep,1265206
+IN,35,Madhya Pradesh,1264542
+IN,16,Maharashtra,1264418
+IN,17,Manipur,1263706
+IN,18,Meghalaya,1263207
+IN,31,Mizoram,1262963
+IN,20,Nagaland,1262271
+IN,21,Odisha,1261029
+IN,22,Puducherry,1259424
+IN,23,Punjab,1259223
+IN,24,Rajasthan,1258899
+IN,29,Sikkim,1256312
+IN,25,Tamil Nadu,1255053
+IN,40,Telangana,1254788
+IN,26,Tripura,1254169
+IN,36,Uttar Pradesh,1253626
+IN,39,Uttarakhand,1444366
+IN,28,West Bengal,1252881
+SG,,Central Region,
+SG,,East Region,
+SG,,North Region,
+SG,,North-East Region,
+SG,,West Region,
+US,AL,Alabama,4829764
+US,AK,Alaska,5879092
+US,AZ,Arizona,5551752
+US,AR,Arkansas,4099753
+US,CA,California,5332921
+US,CO,Colorado,5417618
+US,CT,Connecticut,4831725
+US,DE,Delaware,4142224
+US,DC,District of Columbia,4138106
+US,FL,Florida,4155751
+US,GA,Georgia,4197000
+US,HI,Hawaii,5855797
+US,ID,Idaho,5596512
+US,IL,Illinois,4896861
+US,IN,Indiana,4921868
+US,IA,Iowa,4862182
+US,KS,Kansas,4273857
+US,KY,Kentucky,6254925
+US,LA,Louisiana,4331987
+US,ME,Maine,4971068
+US,MD,Maryland,4361885
+US,MA,Massachusetts,6254926
+US,MI,Michigan,5001836
+US,MN,Minnesota,5037779
+US,MS,Mississippi,4436296
+US,MO,Missouri,4398678
+US,MT,Montana,5667009
+US,NE,Nebraska,5073708
+US,NV,Nevada,5509151
+US,NH,New Hampshire,5090174
+US,NJ,New Jersey,5101760
+US,NM,New Mexico,5481136
+US,NY,New York,5128638
+US,NC,North Carolina,4482348
+US,ND,North Dakota,5690763
+US,OH,Ohio,5165418
+US,OK,Oklahoma,4544379
+US,OR,Oregon,5744337
+US,PA,Pennsylvania,6254927
+US,RI,Rhode Island,5224323
+US,SC,South Carolina,4597040
+US,SD,South Dakota,5769223
+US,TN,Tennessee,4662168
+US,TX,Texas,4736286
+US,UT,Utah,5549030
+US,VT,Vermont,5242283
+US,VA,Virginia,6254928
+US,WA,Washington,5815135
+US,WV,West Virginia,4826850
+US,WI,Wisconsin,5279468
+US,WY,Wyoming,5843591
